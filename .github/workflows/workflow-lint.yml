@@ -39,10 +39,13 @@ jobs:
     timeout-minutes: 10
 
     steps:
+      # Depth 2: on a pull request HEAD is the merge commit and its first
+      # parent the base, so the PR's changed files are one `git diff` away.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -95,9 +98,33 @@ jobs:
             --format github \
             .
 
+      # Pulling the Renovate image for the validator took ~15 s of this ~40 s
+      # job, on every pull request that touches .github/. A pull request only
+      # needs it when it changes the config or the validator's image pin;
+      # pushes to main, the weekly run and manual runs always validate.
+      - name: Decide whether to validate the Renovate config
+        id: renovate-config
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          validate=true
+          if [[ "$EVENT_NAME" == pull_request ]]; then
+            changed="$(git diff --name-only HEAD^1 HEAD -- \
+              .github/renovate.json .github/workflows/workflow-lint.yml .github/workflows/renovate.yml)"
+            if [[ -z "$changed" ]]; then
+              validate=false
+              echo "The Renovate config and its image pin are unchanged; skipping validation."
+            else
+              printf 'Changed:\n%s\n' "$changed"
+            fi
+          fi
+          echo "validate=$validate" >> "$GITHUB_OUTPUT"
+
       # A file argument is validated as global self-hosted config unless
       # --no-global is passed; this is repo config.
       - name: Validate Renovate config
+        if: steps.renovate-config.outputs.validate == 'true'
         run: >
           docker run --rm
           --volume "$PWD:/usr/src/app:ro"
