@@ -166,6 +166,10 @@ jobs:
       - name: Type-check
         run: npm run lint
 
+      # 50% (2 workers on the 4-core runner) is measured, not a guess: with
+      # coverage and a cold cache it took 28-35 s against 32-39 s for Jest's
+      # default of cores - 1, in every one of 6 alternating rounds on two
+      # runners (PR #6).
       - name: Run Jest tests with coverage
         run: npm test -- --ci --coverage --maxWorkers=50%
 
