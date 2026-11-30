@@ -97,7 +97,7 @@
     "braces": "file:vendor/braces-3.0.3-patched.tgz",
     "deepmerge": "file:vendor/deepmerge-4.3.1-patched.tgz",
     "stream-json": "file:vendor/stream-json-1.9.1-patched.tgz",
-    "postcss": "8.5.33",
+    "postcss": "8.5.34",
     "@xmldom/xmldom": "0.8.15",
     "brace-expansion": "5.1.0",
     "nanoid": "3.3.20",
