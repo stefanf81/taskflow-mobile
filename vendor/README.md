@@ -39,7 +39,9 @@ integrity, then use `npm ci`. Check with an empty cache
 
 `npm audit` still lists a vendored package, because it matches the name and version and ignores
 `resolved`; the regression suites in `test/security/` are the evidence that the fix is
-installed.
+installed. The weekly dependency-health audit (`.github/scripts/npm-audit-summary.cjs`) reports
+such a package, and the packages listed only because they depend on it, as patched rather than as
+findings, as long as every installed copy comes from `vendor/`.
 
 ## braces CVE-2026-93687
 

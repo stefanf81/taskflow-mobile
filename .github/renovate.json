@@ -100,6 +100,13 @@
       "enabled": false
     },
     {
+      "description": "The @taskflow/* packages are the local shared/* workspaces, never published to npm: the root package.json lists them as \"*\", and every run logged 'Failed to look up npm package @taskflow/…: no-result'. They move with upstream (npm run upstream:sync).",
+      "matchPackageNames": [
+        "@taskflow/*"
+      ],
+      "enabled": false
+    },
+    {
       "description": "Automerge patch, pin, and digest updates after required CI checks pass and a 3-day soak window",
       "matchUpdateTypes": [
         "patch",

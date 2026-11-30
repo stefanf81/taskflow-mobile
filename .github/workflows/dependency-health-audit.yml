@@ -206,47 +206,21 @@ jobs:
       # devDependencies: the build tooling produces the shipped bundle).
       # Report-only like the rest of this audit: fixes go through Renovate or
       # the vendored patches (vendor/README.md). The CI installs pass
-      # --no-audit, so this is the only place npm audit runs.
+      # --no-audit, so this is the only place npm audit runs. npm audit keeps
+      # listing a package patched in vendor/ (it ignores `resolved`), so the
+      # summary script reports those, and what depends on them, as patched.
       - name: Audit Dependencies for Known Vulnerabilities
         shell: bash
         run: |
           set -uo pipefail
-
-          status=0
-          npm audit --audit-level=low > npm-audit.log 2>&1 || status=$?
-          totals="$(grep -E '^[0-9]+ .*vulnerabilit' npm-audit.log | tail -n 1)"
-
-          {
-            echo
-            echo "## npm audit"
-            echo
-
-            if [[ "$status" -eq 0 ]]; then
-              echo "No known vulnerabilities."
-              echo
-              echo "Status: **PASS**"
-            elif [[ -n "$totals" ]]; then
-              echo "${totals}."
-              echo
-              echo "Status: **FINDINGS**"
-            else
-              echo "npm audit failed (exit code ${status}) without a vulnerability report."
-              echo
-              echo "Status: **ERROR**"
-            fi
-
-            if [[ "$status" -ne 0 ]]; then
-              echo
-              echo '<details><summary>npm audit output</summary>'
-              echo
-              echo '```text'
-              # Bounded: the issue body is limited to 65536 characters.
-              head -n 300 npm-audit.log
-              echo '```'
-              echo '</details>'
-            fi
-          } | tee -a node-audit-summary.md >> "$GITHUB_STEP_SUMMARY"
-
+          npm audit --json > npm-audit.json 2> npm-audit.err || true
+          node .github/scripts/npm-audit-summary.cjs npm-audit.json package-lock.json \
+            | tee -a node-audit-summary.md >> "$GITHUB_STEP_SUMMARY"
+          if [[ -s npm-audit.err ]]; then
+            echo "::group::npm audit stderr"
+            cat npm-audit.err
+            echo "::endgroup::"
+          fi
           exit 0
 
       - name: Upload Node audit summary
