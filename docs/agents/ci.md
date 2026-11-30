@@ -13,7 +13,7 @@ references are upstream `docs/BENCHMARKS.md`.
 | `workflow-lint.yml` | changes under `.github/`, `scripts/`, the manifests; weekly | actionlint, zizmor, Renovate config validation (on pull requests only when the config or its image pin changed), the `node:test` suites of `scripts/` and `.github/scripts/` |
 | `expo-maintenance.yml` | weekly | `expo install --fix/--check`, `expo-doctor`, then a PR on `maintenance/expo-sdk` |
 | `security.yml` | nightly | CodeQL (JS/TS, actions; `shared/` excluded: upstream scans it), Trivy on `package-lock.json` (devDependencies included, report-only) |
-| `dependency-health-audit.yml` | after Renovate on Mondays | knip (unused dependencies), `npm audit` (known vulnerabilities, dependencies and devDependencies) and the Renovate abandonment report into one tracking issue |
+| `dependency-health-audit.yml` | after Renovate on Mondays | knip (unused dependencies), `npm audit` (known vulnerabilities, dependencies and devDependencies; packages patched in `vendor/` are reported as patched) and the Renovate abandonment report into one tracking issue |
 | `gitleaks.yml`, `renovate.yml`, `cleanup-pr-caches.yml`, `delete-old-caches.yml` | as upstream | secret scan, Renovate, cache hygiene |
 
 Required checks in this repository's branch ruleset (*Protect main and require CI*): `Mobile JavaScript`,
