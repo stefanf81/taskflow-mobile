@@ -629,8 +629,8 @@ jobs:
         shell: bash
         run: echo "version=$(ruby -e 'print RUBY_VERSION')" >> "$GITHUB_OUTPUT"
 
-      - &cache-cocoapods-gems
-        name: Cache CocoaPods gems
+      # Saved here only; ios-e2e restores it with its own restore-only step.
+      - name: Cache CocoaPods gems
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ github.workspace }}/.gem
