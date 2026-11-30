@@ -169,22 +169,6 @@ jobs:
       - name: Run Jest tests with coverage
         run: npm test -- --ci --coverage --maxWorkers=50%
 
-      # TEMPORARY measurement, removed before merge: Jest wall time with 50%
-      # of the cores vs Jest's default (cores - 1), alternated, cold cache.
-      - name: "TEMP: compare Jest worker counts"
-        run: |
-          echo "nproc=$(nproc)"
-          for round in 1 2 3; do
-            for workers in 50% default; do
-              args=(--ci --coverage --no-cache --silent)
-              [[ "$workers" != default ]] && args+=("--maxWorkers=$workers")
-              start=$(date +%s.%N)
-              npx jest "${args[@]}" > /dev/null 2>&1 || echo "jest failed ($workers)"
-              awk -v r="$round" -v w="$workers" -v s="$start" -v e="$(date +%s.%N)" \
-                'BEGIN { printf "round %s workers=%-7s %.1f s\n", r, w, e - s }'
-            done
-          done | tee -a "$GITHUB_STEP_SUMMARY"
-
       # The upstream contract (shared/, api/) is checked byte for byte by
       # upstream-sync.yml; these are this repository's own consistency checks.
       - name: Check the component map and the dependency tree
