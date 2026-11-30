@@ -10,7 +10,7 @@ references are upstream `docs/BENCHMARKS.md`.
 | --- | --- | --- |
 | `react-native-ci.yml` | push to `main`, every PR, nightly, dispatch | `Mobile JavaScript` (tsc, Jest + coverage, component map, dependency tree, script tests); Android lint + debug build and iOS simulator build behind the `android-gate`/`ios-gate` aggregators (required contexts "Android build and test", "iOS simulator build"); native fingerprint report (PRs, observation only); nightly and dispatched Detox E2E on both platforms, asserted by the non-required "Mobile E2E" context (`e2e-gate`) |
 | `upstream-sync.yml` | push, every PR (`Upstream contract`); weekly + dispatch (`Upstream drift`) | `npm run upstream:check`: vendored copies byte-identical to upstream at the pinned commit, mapped web paths exist upstream, the E2E image serves the pinned `api/openapi.json`. The weekly job runs `upstream:status --fail-on-drift` and writes the drift to the job summary |
-| `workflow-lint.yml` | changes under `.github/`, `scripts/`, the manifests; weekly | actionlint, zizmor, Renovate config validation, the `node:test` suites of `scripts/` and `.github/scripts/` |
+| `workflow-lint.yml` | changes under `.github/`, `scripts/`, the manifests; weekly | actionlint, zizmor, Renovate config validation (on pull requests only when the config or its image pin changed), the `node:test` suites of `scripts/` and `.github/scripts/` |
 | `expo-maintenance.yml` | weekly | `expo install --fix/--check`, `expo-doctor`, then a PR on `maintenance/expo-sdk` |
 | `security.yml` | nightly | CodeQL (JS/TS, actions; `shared/` excluded: upstream scans it), Trivy on `package-lock.json` (devDependencies included, report-only) |
 | `dependency-health-audit.yml` | after Renovate on Mondays | knip (unused dependencies), `npm audit` (known vulnerabilities, dependencies and devDependencies) and the Renovate abandonment report into one tracking issue |
@@ -52,7 +52,9 @@ is deliberately not required (see below).
   checks the order (verify before use) and that no job builds a backend.
 - **Caches**: every `setup-node` sets `package-manager-cache: false` and none uses `cache: npm`
   (policy test). `~/.npm` is cached per lockfile by the `react-native-ci.yml` jobs; pull requests
-  fall back to the newest `main` snapshot and never save. `android-e2e` keeps its own Gradle entry
+  fall back to the newest `main` snapshot and never save. The `android` job caches the NDK and
+  CMake (the SDK packages the image lacks, listed in `.github/scripts/install-android-sdk.sh`,
+  which skips `sdkmanager` when they are present), saved from `main` only. `android-e2e` keeps its own Gradle entry
   (written on `main`) with the build cache on: restoring the `android` job's entry (Debug)
   gave its Release build no task hits. Both Android builds use JDK 21 (`JAVA_VERSION`). The Detox APKs/app are cached per Expo native
   fingerprint and a hit is repacked with the commit's JavaScript (`repack-*-e2e.sh`), which is

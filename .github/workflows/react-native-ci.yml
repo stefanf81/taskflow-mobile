@@ -374,9 +374,42 @@ jobs:
             echo 'systemProp.org.gradle.internal.network.retry.initial.backOff=5000'
           } >> "$props"
 
+      # The NDK and CMake are not on the runner image: sdkmanager downloaded and
+      # unzipped them on every run (~38 s, ~20 s of it unzipping the NDK). Cache
+      # them by the package list in install-android-sdk.sh, which then finds
+      # them installed and skips sdkmanager. Saved from main only, like the npm
+      # cache: a pull request would save a PR-scoped copy of the same ~0.6 GB.
+      # Not in android-e2e, whose background install already hides this time
+      # and which needs no NDK when it repacks a cached APK.
+      - name: Locate the cached Android SDK packages
+        id: sdk-paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo 'paths<<EOF'
+            "$GITHUB_WORKSPACE/.github/scripts/install-android-sdk.sh" --cache-paths
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Restore the NDK and CMake
+        id: sdk-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.sdk-paths.outputs.paths }}
+          key: android-sdk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install-android-sdk.sh') }}
+
       - name: Install Android SDK components
         shell: bash
         run: '"$GITHUB_WORKSPACE/.github/scripts/install-android-sdk.sh"'
+
+      - name: Save the NDK and CMake
+        if: github.event_name != 'pull_request' && steps.sdk-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.sdk-paths.outputs.paths }}
+          key: ${{ steps.sdk-cache.outputs.cache-primary-key }}
 
       - *install-dependencies
       - *save-npm-cache
