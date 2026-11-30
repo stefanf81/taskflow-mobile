@@ -16,17 +16,10 @@ references are upstream `docs/BENCHMARKS.md`.
 | `dependency-health-audit.yml` | after Renovate on Mondays | knip (unused dependencies) and the Renovate abandonment report into one tracking issue |
 | `gitleaks.yml`, `renovate.yml`, `cleanup-pr-caches.yml`, `delete-old-caches.yml` | as upstream | secret scan, Renovate, cache hygiene |
 
-Required checks to set in the branch ruleset of the new repository: `Mobile JavaScript`,
+Required checks in this repository's branch ruleset (*Protect main and require CI*): `Mobile JavaScript`,
 `Android build and test`, `iOS simulator build`, `Upstream contract`. They run unfiltered on every
-pull request and decide internally whether to do work, so they never stay "Expected".
-
-**Interim, while the app is still the `mobile` / `claude/mobile` branch of
-stefanf81/taskflow-enterprise:** GitHub fires schedules and manual runs only from that repository's
-default branch, whose copy of these workflows is gone. So `react-native-ci.yml`, `upstream-sync.yml`
-(including the drift report), `workflow-lint.yml` and `gitleaks.yml` also run on a push to those two
-branch names, and that push is their only trigger. Create the new repository *before* upstream
-removes its mobile workflows, push this branch there as `main`, then drop the two names from
-`on.push.branches`.
+pull request and decide internally whether to do work, so they never stay "Expected". `Mobile E2E`
+is deliberately not required (see below).
 
 ## Rules
 
