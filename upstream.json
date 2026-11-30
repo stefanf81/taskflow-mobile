@@ -2,7 +2,7 @@
   "$comment": "Pins the upstream source of truth this app consumes. Everything under `vendored` is a byte-identical copy of stefanf81/taskflow-enterprise at `ref`: never edit it here; change it upstream, then run `npm run upstream:sync`. `backendImage` is the published backend the Detox E2E suites run against. See docs/agents/contracts.md.",
   "repository": "stefanf81/taskflow-enterprise",
   "trackedBranch": "main",
-  "ref": "1837658323309f16751674e87565d57dcc10f930",
+  "ref": "60b43018b83afad9a94629e67b14621cb44ae8c5",
   "vendored": [
     "api/openapi.json",
     "shared/domain",
