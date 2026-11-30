@@ -63,11 +63,27 @@ jobs:
 
       - name: Align Expo SDK-compatible dependencies
         run: |
+          set -euo pipefail
           npx expo install --fix
           npx expo install --check
           # expo-doctor is a devDependency (pinned), so `--no-install` runs the
           # copy installed by `npm ci` instead of downloading it every run.
           npx --no-install expo-doctor
+          # `expo install --fix` re-resolves the lockfile with `npm install`
+          # after the npm-ci action checked the tree, so check the new tree.
+          npm run check:dependency-tree
+
+          # `expo install --fix` edits package.json, package-lock.json and,
+          # when an updated package ships a config plugin, app.json ("Added
+          # config plugin: expo-sharing"). All three are committed below; any
+          # other change is unexpected and stops the run before a PR is made.
+          unexpected="$(git status --porcelain --untracked-files=all \
+            | cut -c4- | grep -vxE 'package\.json|package-lock\.json|app\.json' || true)"
+          if [ -n "$unexpected" ]; then
+            echo "::error::The Expo alignment changed files this workflow does not commit:"
+            printf '%s\n' "$unexpected"
+            exit 1
+          fi
 
       - name: Validate TypeScript and unit tests
         run: |
@@ -83,7 +99,7 @@ jobs:
 
           PR_NUMBER=$(gh pr list --base "$BASE_BRANCH" --head "$MAINTENANCE_BRANCH" --state open --json number --jq '.[0].number')
 
-          if git diff --quiet -- package.json package-lock.json; then
+          if git diff --quiet -- package.json package-lock.json app.json; then
             echo "Expo SDK dependencies are up to date."
             if [ -n "$PR_NUMBER" ] && [ "$PR_NUMBER" != "null" ]; then
               echo "Closing obsolete maintenance PR #$PR_NUMBER..."
@@ -123,16 +139,23 @@ jobs:
               changesList = lines.join("\n");
             } catch {}
 
+            const appJsonChanged =
+              execSync("git diff --name-only -- app.json", { encoding: "utf8" }).trim() !== "";
+
             const body = [
               "### Automated Expo SDK Alignment",
               "",
               "Expo SDK dependency alignment detected the following package changes:",
               "",
               changesList || "- Transitive Expo SDK dependencies updated in lockfile.",
+              ...(appJsonChanged
+                ? ["- `app.json`: config plugin(s) added by `expo install --fix`; review them (blocked permissions, TLS pinning order)."]
+                : []),
               "",
               "Verified with:",
               "- `npx expo install --check`",
               "- `npx expo-doctor`",
+              "- `npm run check:dependency-tree`",
               "- `npm run lint` (TypeScript)",
               "- `npm test` (Jest)",
               "",
@@ -146,7 +169,7 @@ jobs:
 
           if [ "$IS_DRY_RUN" = "true" ]; then
             echo "Dry run mode: changes detected but skipping commit, push, and PR creation."
-            git diff package.json
+            git diff package.json app.json
             exit 0
           fi
 
@@ -163,7 +186,7 @@ jobs:
           git switch -C "$MAINTENANCE_BRANCH"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add package.json package-lock.json
+          git add package.json package-lock.json app.json
           git commit -m 'chore(mobile): align Expo SDK dependencies'
 
           # Push using -c http.extraheader to authenticate origin without writing token into .git/config

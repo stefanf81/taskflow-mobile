@@ -144,9 +144,10 @@ jobs:
       # (via the SARIF upload -> Code Scanning tab) without blocking PRs on
       # every transitive CVE in source manifests, many of which never ship.
       #
-      # The weekly dependency-health audit (npm audit) and Renovate's
-      # vulnerability alerts are where a dependency fix is driven from; the
-      # app has no deployed image here to gate on.
+      # The weekly dependency-health audit (npm audit, reported in its
+      # tracking issue) and Renovate's vulnerability alerts are where a
+      # dependency fix is driven from; the app has no deployed image here to
+      # gate on.
       #
       # Cache ownership: this job owns `cache-trivy-<date>`.
       # `trivy-cache-retention` below keeps the newest default-branch entry.
@@ -161,6 +162,11 @@ jobs:
       # lockfiles, not package.json files.
       - name: Trivy FS (JavaScript)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          # Trivy skips devDependencies in npm lockfiles by default ("Suppressing
+          # dependencies for development and testing"). Here the dev tooling
+          # (Expo CLI, Metro, Babel, Detox) builds the shipped bundle, so scan it.
+          TRIVY_INCLUDE_DEV_DEPS: "true"
         with:
           version: ${{ env.TRIVY_VERSION }}
           # Installed by the step above (get.trivy.dev, setup-trivy's

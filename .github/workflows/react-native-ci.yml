@@ -354,14 +354,25 @@ jobs:
       # Metaspace"), which means GC churn during lint and dexing. Gradle-user-home
       # properties override the project's, so CI raises the caps without
       # touching the generated project (the runner has 16 GB).
+      #
+      # Maven Central rate-limits the hosted runners: a cold-cache build
+      # failed on "Received status code 429 from server: Too Many Requests"
+      # (run 46412297842, robolectric's runtime jar pulled in by
+      # :app:lintDebug). Gradle retries 429 and 5xx, but by default only 3
+      # attempts 1 s apart, doubling; 6 attempts from 5 s wait up to ~2.5 min
+      # before the repository is given up for the build.
       - &raise-gradle-memory
-        name: Raise Gradle daemon memory for CI
+        name: Raise Gradle daemon memory and download retries for CI
         shell: bash
         run: |
           set -euo pipefail
           props="${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties"
           mkdir -p "$(dirname "$props")"
-          echo 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8' >> "$props"
+          {
+            echo 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8'
+            echo 'systemProp.org.gradle.internal.network.retry.max.attempts=6'
+            echo 'systemProp.org.gradle.internal.network.retry.initial.backOff=5000'
+          } >> "$props"
 
       - name: Install Android SDK components
         shell: bash
@@ -618,8 +629,8 @@ jobs:
         shell: bash
         run: echo "version=$(ruby -e 'print RUBY_VERSION')" >> "$GITHUB_OUTPUT"
 
-      - &cache-cocoapods-gems
-        name: Cache CocoaPods gems
+      # Saved here only; ios-e2e restores it with its own restore-only step.
+      - name: Cache CocoaPods gems
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ github.workspace }}/.gem
@@ -767,10 +778,14 @@ jobs:
           # The raw output (~30k lines, mostly per-task environment dumps) is
           # more than the Actions log API returns, so the console gets
           # xcbeautify's one line per task and the raw log is uploaded below.
+          # The terminal renderer: on Actions xcbeautify otherwise picks its
+          # GitHub renderer and turns every third-party pod warning into an
+          # annotation (270 in run 46412297842), which crowds out the job's
+          # own annotations (GitHub keeps 10 per step).
           raw_log="${RUNNER_TEMP}/xcodebuild.log"
           formatter=(cat)
           if command -v xcbeautify >/dev/null; then
-            formatter=(xcbeautify)
+            formatter=(xcbeautify --renderer terminal)
           fi
 
           # The step result follows xcodebuild alone, not the log formatter.
@@ -1015,14 +1030,27 @@ jobs:
       # (~45 s) before it boots. Fetch both now, alongside the app build; that
       # step then finds them installed. Only network and unzip, so unlike an
       # early emulator boot it does not compete with Gradle for the CPU.
-      - name: Start downloading the emulator in the background
+      #
+      # The build packages (NDK, CMake, ~40 s) come from the same background
+      # process, after the emulator: sdkmanager is not safe to run twice at once
+      # on one SDK root, and a separate foreground install used to overlap this
+      # download. The emulator goes first so a repack run (no native build) is
+      # not held up; the repack step leaves a marker that skips the build
+      # packages when it gets there first. `done` is written last, so the
+      # emulator step never starts its own sdkmanager while this one runs.
+      - name: Start the Android SDK downloads in the background
         run: |
-          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
-          if [[ ! -x "${SDKMANAGER}" ]]; then
-            SDKMANAGER="$(command -v sdkmanager)"
-          fi
-          nohup bash -c '"$0" --install emulator "system-images;android-35;google_atd;x86_64" > "$1" 2>&1; echo $? > "$2"' \
-            "${SDKMANAGER}" "${RUNNER_TEMP}/emulator-sdk.log" "${RUNNER_TEMP}/emulator-sdk.status" \
+          dir="${RUNNER_TEMP}/android-sdk"
+          mkdir -p "${dir}"
+          nohup bash -c '
+              "$0" emulator "system-images;android-35;google_atd;x86_64" > "$1/emulator.log" 2>&1
+              echo $? > "$1/emulator.status"
+              if [[ ! -e "$1/skip-build-packages" ]]; then
+                "$0" > "$1/build.log" 2>&1
+                echo $? > "$1/build.status"
+              fi
+              touch "$1/done"' \
+            "${GITHUB_WORKSPACE}/.github/scripts/install-android-sdk.sh" "${dir}" \
             > /dev/null 2>&1 &
 
       - name: Download the backend application
@@ -1106,22 +1134,20 @@ jobs:
           else
             echo "Repacked the cached APK (no native build)." | tee -a "$GITHUB_STEP_SUMMARY"
             repacked=true
+            # No native build: the background SDK install can skip the NDK/CMake.
+            touch "${RUNNER_TEMP}/android-sdk/skip-build-packages"
           fi
           echo "repacked=$repacked" >> "$GITHUB_OUTPUT"
 
       # Own Gradle-home entry (written on main only, setup-gradle's default),
       # with the build cache enabled below. Sharing the `android` job's entry
-      # gave no task hits: that job builds Debug, this one Release (then also
-      # on another JDK, 17 vs 21), so all 382 tasks ran (5 min) even nightly.
+      # gave no task hits: that job builds Debug, this one Release, so all 382
+      # tasks ran (5 min) even nightly.
       - name: Set up Gradle
         if: steps.repack.outputs.repacked != 'true'
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
       - *raise-gradle-memory
-
-      - name: Install Android SDK components
-        if: steps.repack.outputs.repacked != 'true'
-        run: '"$GITHUB_WORKSPACE/.github/scripts/install-android-sdk.sh"'
 
       # Own snapshots: this x86_64 release build shares few objects with the
       # `android` job's arm64-v8a debug build. Pruned by `ccache-retention`.
@@ -1135,6 +1161,24 @@ jobs:
           append-timestamp: true
           max-size: 1G
           evict-old-files: job
+
+      # The NDK and CMake come from the background SDK install started above.
+      # If it failed, install them here (it has finished by then, so this is
+      # the only sdkmanager running).
+      - name: Wait for the Android SDK build packages
+        if: steps.repack.outputs.repacked != 'true'
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          dir="${RUNNER_TEMP}/android-sdk"
+          start=$SECONDS
+          while [[ ! -e "${dir}/done" ]]; do sleep 1; done
+          echo "Waited $((SECONDS - start)) s for the background SDK install."
+          if [[ "$(cat "${dir}/build.status" 2>/dev/null || echo missing)" != 0 ]]; then
+            cat "${dir}/build.log" 2>/dev/null || true
+            echo "::warning::Background install of the build packages failed or was skipped; installing them now."
+            "$GITHUB_WORKSPACE/.github/scripts/install-android-sdk.sh"
+          fi
 
       # The build command lives in .detoxrc.js, so apply the ccache init
       # script through Gradle's init.d directory instead of --init-script, and
@@ -1188,18 +1232,19 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       # Not fatal: whatever the download did not install, the emulator step
-      # installs itself.
+      # installs itself. Waits for the whole background process (`done`), so
+      # the emulator step's own sdkmanager never runs alongside it.
       - name: Wait for the background emulator download
         continue-on-error: true
         timeout-minutes: 5
         run: |
           set -euo pipefail
-          status_file="${RUNNER_TEMP}/emulator-sdk.status"
+          dir="${RUNNER_TEMP}/android-sdk"
           start=$SECONDS
-          while [[ ! -s "${status_file}" ]]; do sleep 1; done
-          echo "Waited $((SECONDS - start)) s for the emulator download."
-          if [[ "$(cat "${status_file}")" != 0 ]]; then
-            cat "${RUNNER_TEMP}/emulator-sdk.log"
+          while [[ ! -e "${dir}/done" ]]; do sleep 1; done
+          echo "Waited $((SECONDS - start)) s for the background SDK install."
+          if [[ "$(cat "${dir}/emulator.status" 2>/dev/null || echo missing)" != 0 ]]; then
+            cat "${dir}/emulator.log" 2>/dev/null || true
             echo "::warning::Background emulator download failed; the emulator step installs it."
           fi
 
@@ -1353,7 +1398,8 @@ jobs:
           sudo renice -n -10 -p "${BACKEND_PID}"
           ps -o pid=,nice=,comm= -p "${BACKEND_PID}"
 
-      # Same setup as the `ios` job (its caches are restored, never saved here).
+      # Same setup as the `ios` job (its caches are restored, never saved here;
+      # this job saves only its own ccache and Detox app entries).
       - *select-xcode
       - *prebuild-ios
       - *configure-xcode-node
@@ -1386,7 +1432,15 @@ jobs:
           fi
 
       - *read-ruby-version
-      - *cache-cocoapods-gems
+
+      # Restore only: the `ios` job owns this entry. Saving it here too raced
+      # that job for the same key ("Unable to reserve cache with key
+      # cocoapods-macOS-ruby…, another job may be creating this cache").
+      - name: Restore CocoaPods gems
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}/.gem
+          key: cocoapods-${{ runner.os }}-ruby${{ steps.ruby.outputs.version }}-${{ env.COCOAPODS_VERSION }}
 
       - name: Restore CocoaPods download cache
         if: steps.repack.outputs.repacked != 'true'

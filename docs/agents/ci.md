@@ -12,8 +12,8 @@ references are upstream `docs/BENCHMARKS.md`.
 | `upstream-sync.yml` | push, every PR (`Upstream contract`); weekly + dispatch (`Upstream drift`) | `npm run upstream:check`: vendored copies byte-identical to upstream at the pinned commit, mapped web paths exist upstream, the E2E image serves the pinned `api/openapi.json`. The weekly job runs `upstream:status --fail-on-drift` and writes the drift to the job summary |
 | `workflow-lint.yml` | changes under `.github/`, `scripts/`, the manifests; weekly | actionlint, zizmor, Renovate config validation, the `node:test` suites of `scripts/` and `.github/scripts/` |
 | `expo-maintenance.yml` | weekly | `expo install --fix/--check`, `expo-doctor`, then a PR on `maintenance/expo-sdk` |
-| `security.yml` | nightly | CodeQL (JS/TS, actions; `shared/` excluded: upstream scans it), Trivy on `package-lock.json` (report-only) |
-| `dependency-health-audit.yml` | after Renovate on Mondays | knip (unused dependencies) and the Renovate abandonment report into one tracking issue |
+| `security.yml` | nightly | CodeQL (JS/TS, actions; `shared/` excluded: upstream scans it), Trivy on `package-lock.json` (devDependencies included, report-only) |
+| `dependency-health-audit.yml` | after Renovate on Mondays | knip (unused dependencies), `npm audit` (known vulnerabilities, dependencies and devDependencies) and the Renovate abandonment report into one tracking issue |
 | `gitleaks.yml`, `renovate.yml`, `cleanup-pr-caches.yml`, `delete-old-caches.yml` | as upstream | secret scan, Renovate, cache hygiene |
 
 Required checks in this repository's branch ruleset (*Protect main and require CI*): `Mobile JavaScript`,

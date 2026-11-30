@@ -54,7 +54,7 @@ for platform in android ios; do
   changed=true
   rows+="| ${platform} | \`${base_hash:0:12}\` | \`${head_hash:0:12}\` | **changed** |"$'\n'
 
-  # Which sources moved; the file paths are relative to mobile/.
+  # Which sources moved; the file paths are relative to the repository root.
   sources="$("$diff_cli" fingerprint:diff "$base_file" "$head_file" 2>/dev/null \
     | node -e '
         let raw = "";
