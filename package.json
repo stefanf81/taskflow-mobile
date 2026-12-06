@@ -104,9 +104,9 @@
     "@istanbuljs/load-nyc-config": {
       "js-yaml": "5.5.0"
     },
-    "minimatch@^10": "11.0.5",
+    "minimatch@^10": "11.0.10",
     "glob@^13": "14.0.4",
-    "minimatch@^9": "11.0.5",
+    "minimatch@^9": "11.0.10",
     "glob@^10": "14.0.4"
   },
   "allowScripts": {
