@@ -65,8 +65,26 @@ const getBaseUrl = () => {
 export const apiTimeoutMs = (e2eLocalApi = process.env.EXPO_PUBLIC_E2E_LOCAL_API): number =>
   e2eLocalApi === 'true' ? 30_000 : 10_000;
 
+const API_BASE_URL = getBaseUrl();
+
+/** `scheme://` or a protocol-relative `//host`: a URL that names its own host. */
+const ABSOLUTE_URL = /^(?:[a-z][a-z\d+\-.]*:)?\/\//i;
+
+/**
+ * Whether `config` goes to the API's own host. `allowAbsoluteUrls: false` already resolves every
+ * URL against the base URL; this also catches a call that overrides the base URL or allows
+ * absolute URLs again, so the bearer token never leaves for another host.
+ */
+function sendsToApiHost(config: InternalAxiosRequestConfig): boolean {
+  if (config.baseURL !== undefined && config.baseURL !== API_BASE_URL) return false;
+  return !(config.allowAbsoluteUrls === true && ABSOLUTE_URL.test(config.url ?? ''));
+}
+
 export const apiClient = axios.create({
-  baseURL: getBaseUrl(),
+  baseURL: API_BASE_URL,
+  // An absolute URL (one a server sent, say) is resolved against the API base URL instead of
+  // replacing its host, so a protected call can never carry the token to another host.
+  allowAbsoluteUrls: false,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -238,7 +256,8 @@ apiClient.interceptors.request.use(
     // Public endpoints never carry the token: Spring returns 401 for an
     // expired token even on permitAll routes. Captured-session revocations carry
     // their own explicit Authorization header after storage was already cleared.
-    if (config.skipSessionAuth || isPublicEndpoint(config.method, url)) {
+    // Nor does a request bound for another host (see sendsToApiHost).
+    if (config.skipSessionAuth || isPublicEndpoint(config.method, url) || !sendsToApiHost(config)) {
       return config;
     }
 

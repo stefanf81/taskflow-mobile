@@ -118,6 +118,11 @@ describe('mobile api client', () => {
     expect(capturedCreateConfig.timeout).toBe(10000);
   });
 
+  it('resolves every URL against the API base URL', () => {
+    // An absolute URL (from a server response, say) must not replace the API host.
+    expect(capturedCreateConfig.allowAbsoluteUrls).toBe(false);
+  });
+
   it('waits longer only in local E2E builds', () => {
     expect(apiTimeoutMs(undefined)).toBe(10_000);
     expect(apiTimeoutMs('false')).toBe(10_000);
@@ -136,6 +141,39 @@ describe('mobile api client', () => {
       const config = reqConfig('/api/v1/appointments');
 
       await expect(requestHandler(config)).resolves.toBe(config);
+      expect(config.headers.Authorization).toBe('Bearer test-jwt');
+    });
+
+    it('authenticates a protected request that names the API base URL', async () => {
+      mockGetToken.mockResolvedValueOnce('test-jwt');
+      const config = { ...reqConfig('/api/v1/customer/appointments'), baseURL: capturedCreateConfig.baseURL };
+
+      await requestHandler(config);
+      expect(config.headers.Authorization).toBe('Bearer test-jwt');
+    });
+
+    it('never sends the token to another host', async () => {
+      mockGetToken.mockResolvedValue('test-jwt');
+      const foreign = [
+        // A call that overrides the base URL.
+        { ...reqConfig('/api/v1/customer/appointments'), baseURL: 'https://other.example' },
+        // A call that allows absolute URLs again and names another host.
+        { ...reqConfig('https://other.example/api/v1/customer/appointments'), allowAbsoluteUrls: true },
+        { ...reqConfig('//other.example/api/v1/customer/appointments'), allowAbsoluteUrls: true },
+      ];
+      for (const config of foreign) {
+        await requestHandler(config);
+        expect(config.headers.Authorization).toBeUndefined();
+      }
+      expect(mockGetToken).not.toHaveBeenCalled();
+    });
+
+    it('still authenticates an absolute URL that the base URL will resolve', async () => {
+      // allowAbsoluteUrls stays false, so axios sends this to the API host, not other.example.
+      mockGetToken.mockResolvedValueOnce('test-jwt');
+      const config = reqConfig('https://other.example/api/v1/customer/appointments');
+
+      await requestHandler(config);
       expect(config.headers.Authorization).toBe('Bearer test-jwt');
     });
 

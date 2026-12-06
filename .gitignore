@@ -7,6 +7,10 @@ npm-debug.*
 *.p12
 *.key
 *.mobileprovision
+*.keystore
+# EAS local credentials (credentialsSource: local): the file and the keystores it points at
+credentials.json
+credentials/
 *.orig.*
 web-build/
 
