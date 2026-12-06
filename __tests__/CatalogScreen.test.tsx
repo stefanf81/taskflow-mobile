@@ -14,18 +14,19 @@ jest.mock('@react-navigation/native', () => ({
   CompositeNavigationProp: jest.fn(),
 }));
 
-let mockIsError: boolean;
+// 'failed': the first load failed (no data); 'stale': a background refetch failed (data kept).
+let mockIsError: false | 'failed' | 'stale';
 const mockRefetch = jest.fn();
 
 jest.mock('../src/core/catalog/useCatalog', () => ({
   useCatalog: () => ({
-    data: [
+    data: mockIsError === 'failed' ? undefined : [
       { id: 1, name: 'Classic Haircut', price: 45, durationMinutes: 30, category: 'hair', description: 'Classic' },
       { id: 2, name: 'Luxury Shave', price: 35, durationMinutes: 45, category: 'beard', description: 'Premium' },
       { id: 3, name: 'Gold Combo', price: 90, durationMinutes: 75, category: 'combo', description: 'Full package' },
     ],
     isLoading: false,
-    isError: mockIsError,
+    isError: mockIsError !== false,
     refetch: mockRefetch,
   }),
 }));
@@ -88,13 +89,21 @@ describe('CatalogScreen', () => {
 
   // ============ ERROR STATE ============
   it('shows error state and retries when the catalog fails to load', async () => {
-    mockIsError = true;
+    mockIsError = 'failed';
     await render(<CatalogScreen />);
     expect(screen.getByText("Couldn't load the service catalog.")).toBeTruthy();
     expect(screen.queryByText('No Services Found')).toBeNull();
     expect(screen.queryByText('Classic Haircut')).toBeNull();
     await fireEvent.press(screen.getByText('Retry'));
     expect(mockRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the loaded catalog when a background refetch fails', async () => {
+    mockIsError = 'stale';
+    await render(<CatalogScreen />);
+    expect(screen.getByText("Couldn't refresh the catalog. Showing the last loaded services.")).toBeTruthy();
+    expect(screen.getByText('Classic Haircut')).toBeTruthy();
+    expect(screen.queryByText("Couldn't load the service catalog.")).toBeNull();
   });
 });
 

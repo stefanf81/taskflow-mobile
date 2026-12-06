@@ -11,7 +11,7 @@ import { shopInfoQuery } from '../shop/useShopInfo';
 
 /**
  * The owner's edit of the home screen's promo strip. Guests read the strip from the shop info
- * (`useShopInfo().announcement`), which a save refetches.
+ * (`useShopInfo().announcement`), which a save updates with the text the server stored.
  */
 export const announcementApi = {
   updateAnnouncement: async (request: AnnouncementRequest): Promise<AnnouncementResponse> => {
@@ -25,6 +25,18 @@ export const useUpdateAnnouncement = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (request: AnnouncementRequest) => announcementApi.updateAnnouncement(request),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: shopInfoQuery.queryKey }),
+    onSuccess: async (saved) => {
+      // The response is what the server stored, so it goes straight into the cache instead of
+      // refetching `/public/shop`. A refetch already in flight (a launch prefetch, a focus refetch)
+      // is cancelled first: it may have read the old text and would otherwise land it afterwards.
+      await queryClient.cancelQueries({ queryKey: shopInfoQuery.queryKey });
+      if (queryClient.getQueryData(shopInfoQuery.queryKey) === undefined) {
+        void queryClient.invalidateQueries({ queryKey: shopInfoQuery.queryKey });
+        return;
+      }
+      queryClient.setQueryData(shopInfoQuery.queryKey, (current) =>
+        current ? { ...current, announcement: saved.message } : current,
+      );
+    },
   });
 };

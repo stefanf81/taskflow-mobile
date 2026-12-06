@@ -100,11 +100,23 @@ describe('AdminCatalogScreen', () => {
 
   it('shows error state and retries when the catalog fails to load', async () => {
     mockIsError = true;
+    mockServices = undefined as unknown as typeof mockServices; // a failed first load has no data
     await render(<AdminCatalogScreen />);
     expect(screen.getByText("Couldn't load the service catalog.")).toBeTruthy();
     expect(screen.queryByText('No Services Found')).toBeNull();
     await fireEvent.press(screen.getByText('Retry'));
     expect(mockRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the loaded catalog when a background refetch fails', async () => {
+    mockIsError = true;
+    mockServices = [
+      { id: 1, name: 'Classic Haircut', price: 45, durationMinutes: 30, category: 'hair', description: 'Classic' },
+    ];
+    await render(<AdminCatalogScreen />);
+    expect(screen.getByText("Couldn't refresh the service catalog. Showing the last loaded list.")).toBeTruthy();
+    expect(screen.getByText('Classic Haircut')).toBeTruthy();
+    expect(screen.queryByText("Couldn't load the service catalog.")).toBeNull();
   });
 
   describe('retired services', () => {

@@ -15,8 +15,9 @@ export interface ShopInfo {
 }
 
 /**
- * `GET /api/v1/appointments/public/shop`, kept as fresh as the server's own 5-minute
- * `Cache-Control`. Shared with the launch prefetch (core/startup.ts).
+ * `GET /api/v1/appointments/public/shop`, fresh for 5 minutes on the device. The server sends it
+ * `no-cache` with an ETag, so a refetch or an invalidation (a barber added, a schedule edited)
+ * always reaches it. Shared with the launch prefetch (core/startup.ts).
  */
 export const shopInfoQuery = queryOptions({
   queryKey: ['shopInfo'],
@@ -27,9 +28,8 @@ export const shopInfoQuery = queryOptions({
 
 /**
  * The shop facts the server decides bookings by (`GET /api/v1/appointments/public/shop`): its time
- * zone, how many days ahead a booking may be made, and its opening hours. Kept as fresh as the
- * server's own 5-minute `Cache-Control`; until it has answered the defaults apply and the server
- * stays authoritative.
+ * zone, how many days ahead a booking may be made, and its opening hours (see `shopInfoQuery` for
+ * freshness); until it has answered the defaults apply and the server stays authoritative.
  */
 export function useShopInfo(): ShopInfo {
   const { data } = useQuery(shopInfoQuery);
