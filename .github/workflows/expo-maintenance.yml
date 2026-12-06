@@ -17,6 +17,15 @@ on:
 
 # The PAT is required because PRs created with GITHUB_TOKEN do not trigger the
 # normal pull_request workflows that validate the generated Expo update.
+#
+# Two jobs, so the PAT never shares a job with code nobody reviewed yet:
+# `align` installs the newest SDK-compatible packages and runs them (config
+# plugins through expo-doctor, the packages through the tests) without any
+# secret, and hands over only a patch of the three manifests. `publish` holds
+# the PAT; it installs and runs nothing from the project, checks that the patch
+# edits those three files only, applies it to a fresh checkout and pushes. A
+# step can reach the steps after it in its own job ($GITHUB_ENV, $GITHUB_PATH,
+# git hooks and config), so a shared job would have exposed the PAT.
 permissions:
   contents: read
 
@@ -29,17 +38,21 @@ env:
   MAINTENANCE_BRANCH: maintenance/expo-sdk
 
 jobs:
-  update:
-    name: Update Expo SDK-compatible dependencies
+  align:
+    name: Align Expo SDK-compatible dependencies
     runs-on: ubuntu-26.04
     timeout-minutes: 20
+    # No secrets in this job (see the note above `permissions`).
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.export.outputs.changed }}
 
     steps:
       - name: Check out base branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.BASE_BRANCH }}
-          token: ${{ secrets.RENOVATE_TOKEN }}
           persist-credentials: false
 
       # No setup-node cache: this weekly run only restores the `main` snapshot
@@ -89,6 +102,83 @@ jobs:
         run: |
           npm run lint
           npm test -- --ci --maxWorkers=50%
+
+      - name: Export the alignment
+        id: export
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- package.json package-lock.json app.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git diff --binary -- package.json package-lock.json app.json \
+              > "$RUNNER_TEMP/expo-alignment.patch"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload the alignment
+        if: steps.export.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: expo-alignment
+          path: ${{ runner.temp }}/expo-alignment.patch
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Create or update the maintenance pull request
+    needs: align
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    # Holds RENOVATE_TOKEN; installs and runs nothing from the project (see the
+    # note above `permissions`). Also runs when nothing changed, to close an
+    # obsolete maintenance pull request.
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out base branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.BASE_BRANCH }}
+          persist-credentials: false
+
+      # Only for the pull request body script below; nothing is installed.
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Download the alignment
+        if: needs.align.outputs.changed == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: expo-alignment
+          path: ${{ runner.temp }}/expo-alignment
+
+      # The patch comes from the job that ran unreviewed packages: accept edits
+      # of the three manifests only (no other path; no new, deleted or renamed
+      # file; no mode change such as a symlink), as that job's own check does.
+      - name: Apply the alignment
+        if: needs.align.outputs.changed == 'true'
+        env:
+          PATCH_FILE: ${{ runner.temp }}/expo-alignment/expo-alignment.patch
+        run: |
+          set -euo pipefail
+          unexpected="$(git apply --numstat -- "$PATCH_FILE" \
+            | cut -f3- | grep -vxE 'package\.json|package-lock\.json|app\.json' || true)"
+          if [ -n "$unexpected" ]; then
+            echo "::error::The alignment patch edits files this workflow does not commit:"
+            printf '%s\n' "$unexpected"
+            exit 1
+          fi
+          summary="$(git apply --summary -- "$PATCH_FILE")"
+          if [ -n "$summary" ]; then
+            echo "::error::The alignment patch creates, deletes, renames or re-modes a file:"
+            printf '%s\n' "$summary"
+            exit 1
+          fi
+          git apply -- "$PATCH_FILE"
 
       - name: Create or update maintenance pull request
         env:
@@ -187,11 +277,13 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add package.json package-lock.json app.json
-          git commit -m 'chore(mobile): align Expo SDK dependencies'
+          # No hooks: nothing in this job installs any, and none may run with the PAT set.
+          git -c core.hooksPath=/dev/null commit -m 'chore(mobile): align Expo SDK dependencies'
 
           # Push using -c http.extraheader to authenticate origin without writing token into .git/config
           AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
-          git -c "http.extraheader=${AUTH_HEADER}" push $LEASE_ARG origin "HEAD:$MAINTENANCE_BRANCH"
+          git -c core.hooksPath=/dev/null -c "http.extraheader=${AUTH_HEADER}" \
+            push $LEASE_ARG origin "HEAD:$MAINTENANCE_BRANCH"
 
           if [ -z "$PR_NUMBER" ] || [ "$PR_NUMBER" = "null" ]; then
             gh pr create \
