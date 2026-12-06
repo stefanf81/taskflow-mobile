@@ -9,6 +9,7 @@ import { ServiceItem } from '../../types/api';
 import { colors, semantic, withAlpha } from '../../theme/colors';
 import { filterServices } from './bookingWizard';
 import { wizardStyles } from './wizardStyles';
+import { formatUsd } from '@taskflow/domain';
 
 // Backend category values (V5__create_service_catalog.sql): hair | beard | combo
 const CATEGORIES = ['all', 'hair', 'beard', 'combo'];
@@ -106,6 +107,8 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
             key={svc.id}
             style={[wizardStyles.optionCard, isSel && wizardStyles.optionSelected]}
             onPress={() => onSelectService(svc.name)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: isSel }}
           >
             <View style={styles.optionInfo}>
               <View style={styles.optionRow}>
@@ -115,7 +118,7 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
               <Text style={styles.optionSub}>Duration: {svc.durationMinutes} mins</Text>
               <Text style={styles.optionDesc}>{svc.description}</Text>
             </View>
-            <Text style={styles.optionPrice}>${svc.price.toFixed(2)}</Text>
+            <Text style={styles.optionPrice}>{formatUsd(svc.price)}</Text>
           </TouchableOpacity>
         );
       })}

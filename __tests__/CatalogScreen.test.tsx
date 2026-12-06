@@ -23,7 +23,7 @@ jest.mock('../src/core/catalog/useCatalog', () => ({
     data: mockIsError === 'failed' ? undefined : [
       { id: 1, name: 'Classic Haircut', price: 45, durationMinutes: 30, category: 'hair', description: 'Classic' },
       { id: 2, name: 'Luxury Shave', price: 35, durationMinutes: 45, category: 'beard', description: 'Premium' },
-      { id: 3, name: 'Gold Combo', price: 90, durationMinutes: 75, category: 'combo', description: 'Full package' },
+      { id: 3, name: 'Gold Combo', price: 1250, durationMinutes: 75, category: 'combo', description: 'Full package' },
     ],
     isLoading: false,
     isError: mockIsError !== false,
@@ -56,7 +56,15 @@ describe('CatalogScreen', () => {
     await render(<CatalogScreen />);
     expect(screen.getByText('$45.00')).toBeTruthy();
     expect(screen.getByText('$35.00')).toBeTruthy();
-    expect(screen.getByText('$90.00')).toBeTruthy();
+    // The shared formatter, as on web: with a thousands separator.
+    expect(screen.getByText('$1,250.00')).toBeTruthy();
+  });
+
+  it('ignores spaces around the search text', async () => {
+    await render(<CatalogScreen />);
+    await fireEvent.changeText(screen.getByPlaceholderText('Search services...'), ' shave ');
+    expect(screen.getByText('Luxury Shave')).toBeTruthy();
+    expect(screen.queryByText('Classic Haircut')).toBeNull();
   });
 
   it('renders category filter chips from backend category values', async () => {

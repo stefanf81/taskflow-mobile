@@ -9,6 +9,7 @@ import { shareCalendarFile } from '../../core/calendar/shareCalendarFile';
 import { AppointmentItem } from '../../types/api';
 import { colors } from '../../theme/colors';
 import { getApiErrorMessage } from '../../utils/errors';
+import { formatUsd } from '@taskflow/domain';
 
 interface ReceiptModalProps {
   visible: boolean;
@@ -18,7 +19,14 @@ interface ReceiptModalProps {
   onOpenPublicActions?: (publicId: string) => void;
 }
 
-export const ReceiptModal: React.FC<ReceiptModalProps> = ({
+/**
+ * Keyed by the booking, so a calendar error (or an export still running) from one receipt never
+ * shows on the next booking's: the modal stays mounted between bookings.
+ */
+export const ReceiptModal: React.FC<ReceiptModalProps> = ({ appointment, ...props }) =>
+  appointment ? <Receipt key={appointment.publicId} appointment={appointment} {...props} /> : null;
+
+const Receipt: React.FC<ReceiptModalProps & { appointment: AppointmentItem }> = ({
   visible,
   appointment,
   checkoutTotal,
@@ -29,7 +37,6 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const [calendarError, setCalendarError] = useState<string | null>(null);
 
   const handleShare = async () => {
-    if (!appointment) return;
     try {
       await Share.share({
         message: `TaskFlow Booking Confirmed!\nPublic ID: ${appointment.publicId}\nBarber: ${appointment.barberName}\nService: ${appointment.serviceType}\nDate: ${appointment.bookingDate} at ${appointment.bookingTime}`,
@@ -41,7 +48,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
   // The .ics goes to the share sheet as a file, so a calendar app can import the event.
   const handleExportCalendar = () => {
-    if (!appointment || exportingCalendar) return;
+    if (exportingCalendar) return;
     setExportingCalendar(true);
     setCalendarError(null);
     void appointmentsApi
@@ -60,8 +67,6 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         },
       );
   };
-
-  if (!appointment) return null;
 
   return (
     <Modal visible={visible} onClose={onClose} title="Booking Confirmation">
@@ -106,7 +111,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           <View style={styles.row}>
             <Text style={styles.label}>Estimated Price</Text>
             <Text style={[styles.value, { color: colors.gold.bright, fontWeight: '800' }]}>
-              ${(checkoutTotal ?? 0).toFixed(2)}
+              {formatUsd(checkoutTotal ?? 0)}
             </Text>
           </View>
         </View>

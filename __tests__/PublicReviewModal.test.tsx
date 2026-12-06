@@ -45,9 +45,16 @@ describe('PublicReviewModal', () => {
     expect(screen.getByText('Verification email is required.')).toBeTruthy();
   });
 
-  it('renders all 5 star rating buttons', async () => {
+  it('renders all 5 star rating buttons, labelled for screen readers with the chosen one checked', async () => {
     await render(<PublicReviewModal visible={true} onClose={() => {}} onSuccess={() => {}} />);
     expect(screen.getByText('Rating')).toBeTruthy();
+    expect(screen.getAllByRole('radio')).toHaveLength(5);
+    expect(screen.getByRole('radio', { name: '5 stars', checked: true })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('radio', { name: '3 stars' }));
+    expect(screen.getByRole('radio', { name: '3 stars', checked: true })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: '5 stars', checked: false })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: '1 star' })).toBeTruthy();
     expect(screen.getByText('Submit Review')).toBeTruthy();
     expect(screen.getByText('Cancel')).toBeTruthy();
   });

@@ -32,4 +32,15 @@ describe('Modal Component', () => {
     );
     expect(getByText('Close Me')).toBeTruthy();
   });
+
+  it('labels the close button for screen readers', async () => {
+    const handleClose = jest.fn();
+    const { getByRole } = await render(
+      <Modal visible={true} onClose={handleClose} title="Labelled">
+        <Text>Content</Text>
+      </Modal>
+    );
+    await fireEvent.press(getByRole('button', { name: 'Close' }));
+    expect(handleClose).toHaveBeenCalledTimes(1);
+  });
 });

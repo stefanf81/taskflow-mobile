@@ -107,4 +107,24 @@ describe('ReceiptModal Component', () => {
       expect(screen.getByText('Appointment not found or unauthorized.')).toBeTruthy(),
     );
   });
+
+  it("does not carry one booking's calendar error over to the next booking's receipt", async () => {
+    mockExportPublicCalendar.mockRejectedValueOnce({
+      response: { status: 404, data: { message: 'Appointment not found or unauthorized.' } },
+    });
+    const view = await render(<ReceiptModal visible appointment={mockAppointment} onClose={() => {}} />);
+    await fireEvent.press(screen.getByText('Add to Calendar (.ics)'));
+    await waitFor(() =>
+      expect(screen.getByText('Appointment not found or unauthorized.')).toBeTruthy(),
+    );
+
+    // The screen keeps the modal mounted and closes it, then opens it for the next booking.
+    await view.rerender(<ReceiptModal visible={false} appointment={null} onClose={() => {}} />);
+    await view.rerender(
+      <ReceiptModal visible appointment={{ ...mockAppointment, publicId: 'TF-0002' }} onClose={() => {}} />,
+    );
+
+    expect(screen.getByText('TF-0002')).toBeTruthy();
+    expect(screen.queryByText('Appointment not found or unauthorized.')).toBeNull();
+  });
 });

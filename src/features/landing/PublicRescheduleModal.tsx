@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Modal } from '../../components/common/Modal';
 import { Input } from '../../components/common/Input';
@@ -41,6 +41,8 @@ export const PublicRescheduleModal: React.FC<PublicRescheduleModalProps> = ({
   const { timeZone, rules } = useShopInfo();
   const now = useNow(60_000, timeZone);
   const rescheduleMutation = usePublicRescheduleAppointment();
+  // `isPending` only changes on the next render, so a quick double tap would send twice.
+  const submitting = useRef(false);
 
   // Re-sync whenever the modal is (re)opened or the route's reference changes.
   useEffect(() => {
@@ -66,8 +68,9 @@ export const PublicRescheduleModal: React.FC<PublicRescheduleModalProps> = ({
   };
 
   const handleConfirm = (slot: RescheduleSelection) => {
-    if (!target || rescheduleMutation.isPending) return;
+    if (!target || submitting.current || rescheduleMutation.isPending) return;
     setError(null);
+    submitting.current = true;
     rescheduleMutation.mutate(
       { ...target, ...slot },
       {
@@ -84,6 +87,9 @@ export const PublicRescheduleModal: React.FC<PublicRescheduleModalProps> = ({
               'The booking could not be moved. Check your reference and email, or pick another time.',
             ),
           ),
+        onSettled: () => {
+          submitting.current = false;
+        },
       },
     );
   };
