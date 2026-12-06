@@ -10,7 +10,6 @@ import {
   shiftDate,
   stepOf,
 } from '@taskflow/domain/src/calendar';
-import { parseLocalDate, toLocalDateString } from '@taskflow/domain';
 import { Badge } from '../../components/common/Badge';
 import { Button } from '../../components/common/Button';
 import { Card } from '../../components/common/Card';
@@ -24,7 +23,7 @@ import { useAdminBarbers } from '../../core/barbers/useBarbers';
 import { useNow } from '../../core/shop/useNow';
 import { useShopInfo } from '../../core/shop/useShopInfo';
 import { colors, semantic, withAlpha } from '../../theme/colors';
-import { formatTime12Hour } from '../../utils/time-utils';
+import { formatTime12Hour, parseLocalDate, toLocalDateString } from '../../utils/time-utils';
 import type { AppointmentItem } from '../../types/api';
 import { buildAgenda, calendarBarbers } from './calendarAgenda';
 import { useBookingActions } from './useBookingActions';

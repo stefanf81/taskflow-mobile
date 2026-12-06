@@ -1,6 +1,5 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ServiceItemRequest } from '@taskflow/schemas';
-import { ServiceItem } from '../../types/api';
+import { ServiceItem, ServiceItemRequest } from '../../types/api';
 import { invalidateCatalogQueries, queryKeys } from '../../query/queryKeys';
 import { storage } from '../../utils/storage';
 import { catalogApi } from './catalog';

@@ -2,9 +2,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   announcementResponseSchema,
   announcementSchema,
-  AnnouncementRequest,
-  AnnouncementResponse,
 } from '@taskflow/schemas';
+import { AnnouncementRequest, AnnouncementResponse } from '../../types/api';
 import { apiClient } from '../../api/client';
 import { parseContract, parseRequest } from '../../api/contracts';
 import { shopInfoQuery } from '../shop/useShopInfo';

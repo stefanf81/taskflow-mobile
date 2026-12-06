@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
-import { RetailProductResponse, retailProductSchema } from '@taskflow/schemas';
+import { retailProductSchema } from '@taskflow/schemas';
+import { RetailProductResponse } from '../../types/api';
 import { formatUsd } from '@taskflow/domain';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';

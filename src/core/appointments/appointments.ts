@@ -6,6 +6,7 @@ import {
   AppointmentUpdateRequest,
   CalendarExportResponse,
   GuestRescheduleRequest,
+  ShopInfoResponse,
 } from '../../types/api';
 import { parseContract, parseRequest } from '../../api/contracts';
 import {
@@ -20,7 +21,6 @@ import {
   guestRescheduleRequestSchema,
   rescheduleAvailabilityRequestSchema,
   shopInfoResponseSchema,
-  type ShopInfoResponse,
 } from '@taskflow/schemas';
 
 /** The server's largest page. */
