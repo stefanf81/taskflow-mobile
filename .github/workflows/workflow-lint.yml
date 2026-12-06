@@ -2,10 +2,15 @@ name: Workflow Lint
 
 # Validates the workflows, composite actions, repository scripts and the
 # Renovate config. Ported from upstream's ci.yml `workflow-lint` job.
+#
+# Runs on every pull request, unfiltered, so "Workflow Lint" can be a required
+# check (a path-filtered workflow would leave it "Expected" forever on pull
+# requests outside its paths). The job decides itself whether there is
+# anything to lint: see the `scope` step and LINT_PATHS.
 on:
   push:
     branches: [main]
-    paths: &lint-paths
+    paths:
       - ".github/**"
       - "scripts/**"
       - "upstream.json"
@@ -13,7 +18,6 @@ on:
       - "package-lock.json"
   pull_request:
     branches: [main]
-    paths: *lint-paths
   schedule:
     # Weekly, so a regression in a pinned linter image or runner label surfaces
     # without a workflow edit.
@@ -28,6 +32,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  # The inputs of this job: a pull request that changes none of them has nothing
+  # to lint. Keep in step with the `push` paths above.
+  LINT_PATHS: ".github/ scripts/ upstream.json package.json package-lock.json"
   # Same version and digest as renovate.yml's RENOVATEBOT_VERSION; keep in sync.
   # renovate-image: tracked by the dedicated regex manager in .github/renovate.json
   RENOVATEBOT_VERSION: "44.263.5@sha256:9806d1b444f2b0b57d7c3b882d453b99c7494db07689c2e1abed8e6ae502b271"
@@ -47,22 +54,43 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
 
+      # Pushes to main, the weekly run and manual runs always lint. A pull request
+      # lints when it changes one of LINT_PATHS (HEAD^1 is the base, see above).
+      - name: Decide whether there is anything to lint
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          lint=true
+          if [[ "$EVENT_NAME" == pull_request ]]; then
+            # shellcheck disable=SC2086 # LINT_PATHS is a list of paths
+            changed="$(git diff --name-only HEAD^1 HEAD -- $LINT_PATHS)"
+            if [[ -z "$changed" ]]; then
+              lint=false
+              echo "No workflow, action, script or manifest changed; nothing to lint."
+            else
+              printf 'Changed:\n%s\n' "$changed"
+            fi
+          fi
+          echo "lint=$lint" >> "$GITHUB_OUTPUT"
+
       - name: Set up Node.js
+        if: steps.scope.outputs.lint == 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
 
       # No install needed: these suites use Node's built-ins only (the
-      # committed lockfile test reads package-lock.json).
-      - name: Test the lockfile guard, E2E backend probes and workflow policy guards
-        run: >-
-          node --test
-          scripts/check-dependency-tree.test.cjs
-          .github/scripts/mobile-e2e-backend.test.cjs
-          .github/scripts/workflow-policy.test.cjs
+      # committed lockfile test reads package-lock.json). The same globs as
+      # `npm run test:scripts`, so a new suite is picked up here too.
+      - name: Test the repository and workflow scripts
+        if: steps.scope.outputs.lint == 'true'
+        run: node --test scripts/*.test.cjs .github/scripts/*.test.cjs
 
       - name: Lint workflows
+        if: steps.scope.outputs.lint == 'true'
         env:
           # actionlint-image: tracked by the dedicated regex manager in .github/renovate.json
           ACTIONLINT_IMAGE: "rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667"
@@ -84,6 +112,7 @@ jobs:
       # the job's read-only token is enough. Exceptions: .github/zizmor.yml and
       # inline `# zizmor: ignore[<audit>]` comments, each with its reason.
       - name: Audit workflows with zizmor
+        if: steps.scope.outputs.lint == 'true'
         env:
           # zizmor-image: tracked by the dedicated regex manager in .github/renovate.json
           ZIZMOR_IMAGE: "ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516"
@@ -103,6 +132,7 @@ jobs:
       # needs it when it changes the config or the validator's image pin;
       # pushes to main, the weekly run and manual runs always validate.
       - name: Decide whether to validate the Renovate config
+        if: steps.scope.outputs.lint == 'true'
         id: renovate-config
         env:
           EVENT_NAME: ${{ github.event_name }}

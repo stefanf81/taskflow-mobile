@@ -10,16 +10,17 @@ references are upstream `docs/BENCHMARKS.md`.
 | --- | --- | --- |
 | `react-native-ci.yml` | push to `main`, every PR, nightly, dispatch | `Mobile JavaScript` (tsc, Jest + coverage, component map, dependency tree, script tests); Android lint + debug build and iOS simulator build behind the `android-gate`/`ios-gate` aggregators (required contexts "Android build and test", "iOS simulator build"); native fingerprint report (PRs, observation only); nightly and dispatched Detox E2E on both platforms, asserted by the non-required "Mobile E2E" context (`e2e-gate`) |
 | `upstream-sync.yml` | push, every PR (`Upstream contract`); weekly + dispatch (`Upstream drift`) | `npm run upstream:check`: vendored copies byte-identical to upstream at the pinned commit, mapped web paths exist upstream, the E2E image serves the pinned `api/openapi.json`. The weekly job runs `upstream:status --fail-on-drift` and writes the drift to the job summary |
-| `workflow-lint.yml` | changes under `.github/`, `scripts/`, the manifests; weekly | actionlint, zizmor, Renovate config validation (on pull requests only when the config or its image pin changed), the `node:test` suites of `scripts/` and `.github/scripts/` |
-| `expo-maintenance.yml` | weekly | `expo install --fix/--check`, `expo-doctor`, then a PR on `maintenance/expo-sdk` |
+| `workflow-lint.yml` | every PR (unfiltered; lints only when `.github/`, `scripts/`, `upstream.json` or the manifests changed), pushes to `main` that change them, weekly | actionlint, zizmor, Renovate config validation (on pull requests only when the config or its image pin changed), every `node:test` suite of `scripts/` and `.github/scripts/` |
+| `expo-maintenance.yml` | weekly | `align` (no secrets): `expo install --fix/--check`, `expo-doctor`, tests, and a patch of `package.json`, `package-lock.json` and `app.json`; `publish` (holds `RENOVATE_TOKEN`, installs and runs nothing from the project): checks the patch edits only those files, applies it and opens or updates the PR on `maintenance/expo-sdk` |
 | `security.yml` | nightly | CodeQL (JS/TS, actions; `shared/` excluded: upstream scans it), Trivy on `package-lock.json` (devDependencies included, report-only) |
 | `dependency-health-audit.yml` | after Renovate on Mondays | knip (unused dependencies), `npm audit` (known vulnerabilities, dependencies and devDependencies; packages patched in `vendor/` are reported as patched) and the Renovate abandonment report into one tracking issue |
 | `gitleaks.yml`, `renovate.yml`, `cleanup-pr-caches.yml`, `delete-old-caches.yml` | as upstream | secret scan, Renovate, cache hygiene |
 
 Required checks in this repository's branch ruleset (*Protect main and require CI*): `Mobile JavaScript`,
 `Android build and test`, `iOS simulator build`, `Upstream contract`. They run unfiltered on every
-pull request and decide internally whether to do work, so they never stay "Expected". `Mobile E2E`
-is deliberately not required (see below).
+pull request and decide internally whether to do work, so they never stay "Expected". `Workflow Lint`
+works the same way so that its zizmor and actionlint audits can be required too (the ruleset change
+is made in the repository settings). `Mobile E2E` is deliberately not required (see below).
 
 ## Rules
 
@@ -37,6 +38,10 @@ is deliberately not required (see below).
   verified against the SHA-256 pinned in `.github/actions/install-trivy/action.yml`. Non-automerged
   groups: the Renovate image, a digest-only change of a pinned action (its tag was moved), and the
   actions that verify the E2E backend image, move it between jobs or run Renovate.
+- **Secrets never share a job with unreviewed code**: a step reaches every later step of its job
+  (`$GITHUB_ENV`, `$GITHUB_PATH`, git hooks and config), so a job that installs or runs packages
+  nobody has reviewed yet (`expo install --fix`) holds no secret. It hands its result to a separate
+  job as an artifact, which that job checks before using it with the token (`expo-maintenance.yml`).
 - **Job conditions**: a job that must still run when one of its `needs` was skipped starts its
   `if:` with `!cancelled()`, never `always()` (GitHub keeps an `always()` job running after the run
   was cancelled, §61). The policy test fails on any job-level `always()`. Step-level `always()` is

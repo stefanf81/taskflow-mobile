@@ -399,7 +399,9 @@ pinning plugin. Do not use the local HTTP URL or placeholder pins in a release
 build.
 
 Build profiles are defined in `eas.json`:
-- `development` — development client, simulator builds
+- `development` — debug build that loads JavaScript from Metro (`npx expo start`), like
+  `npx expo run:ios`/`run:android`: an iOS simulator app and an Android APK. There is no
+  `expo-dev-client` (no launcher UI), so the profile does not set `developmentClient`.
 - `preview` — internal distribution (TestFlight / APK)
 - `production` — store submission (AAB / IPA)
 
