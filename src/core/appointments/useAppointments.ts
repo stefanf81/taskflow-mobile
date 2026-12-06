@@ -113,6 +113,23 @@ export const useUpdateAppointmentStatus = () => {
   });
 };
 
+/**
+ * One approval of a bulk approve (web `AppointmentActions.approveMany`), through the per-booking
+ * endpoint. Each answer is written into the cache like `useUpdateAppointmentStatus` does, so an
+ * approved row never shows its old status unlocked (BENCHMARKS.md §78), but nothing is
+ * invalidated per booking: the caller calls `refresh` once the whole batch is done, as web
+ * reloads once, instead of a list refetch per approval.
+ */
+export const useBatchApproveAppointment = () => {
+  const queryClient = useQueryClient();
+  const { mutateAsync: approveOne } = useMutation({
+    mutationFn: (id: number) => appointmentsApi.updateAppointmentStatus(id, 'APPROVED'),
+    onSuccess: (updated) => updateCachedBooking(queryClient, { id: updated.id }, updated),
+  });
+  const refresh = () => invalidateBookingQueries(queryClient);
+  return { approveOne, refresh };
+};
+
 export const useDeleteAppointment = () => {
   const queryClient = useQueryClient();
   return useMutation({

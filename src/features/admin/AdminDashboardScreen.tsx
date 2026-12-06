@@ -27,7 +27,8 @@ import { colors, semantic, withAlpha } from '../../theme/colors';
 import { formatTime12Hour, formatUsd, isOverdue } from '../../utils/time-utils';
 import { useShopInfo } from '../../core/shop/useShopInfo';
 import { useNow } from '../../core/shop/useNow';
-import { getApiErrorMessage } from '../../utils/errors';
+import { getApiErrorMessage, getHttpStatus } from '../../utils/errors';
+import { SessionExpiredError } from '../../utils/session';
 import type { AppointmentItem } from '../../types/api';
 
 const FILTERS = ['all', 'pending', 'approved', 'overdue', 'denied', 'cancelled'];
@@ -94,12 +95,79 @@ export const AdminDashboardScreen: React.FC = () => {
       );
   };
 
-  const { busyIds, approve: handleApprove, deny: handleDeny, cancel: handleCancel } =
-    useBookingActions({ showSuccess, showError });
+  const {
+    busyIds,
+    approve: handleApprove,
+    deny: handleDeny,
+    cancel: handleCancel,
+    approveMany,
+  } = useBookingActions({ showSuccess, showError });
 
   const appointments = data?.page?.content || [];
   const stats = data?.stats;
   const totalPages = data?.page?.page?.totalPages ?? 0;
+
+  // ===== Bulk approve (web: admin-appointments-tab) =====
+  // Ticked bookings. Only ones still pending and on screen count (see `selectedPending`).
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(() => new Set());
+  // The ref closes the gap before React renders the disabled button (a double tap sends one batch).
+  const bulkLock = useRef(false);
+  const [isBulkApproving, setIsBulkApproving] = useState(false);
+  const pendingOnPage = appointments.filter((appt) => appt.status === 'PENDING');
+  // The ticked bookings that can still be approved: a refresh may have changed or dropped some.
+  const selectedPending = pendingOnPage.filter((appt) => selectedIds.has(appt.id));
+  const selectedCount = selectedPending.length;
+  const allPendingSelected = pendingOnPage.length > 0 && selectedCount === pendingOnPage.length;
+
+  const toggleSelected = (id: number) => {
+    setSelectedIds((ids) => {
+      const next = new Set(ids);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAllPending = () => {
+    setSelectedIds(allPendingSelected ? new Set() : new Set(pendingOnPage.map((appt) => appt.id)));
+  };
+
+  /**
+   * Approves every ticked booking, a few at a time. The outcome goes to the banner: how many went
+   * through, and the server's reason for the first failure.
+   */
+  const approveSelected = () => {
+    const ids = selectedPending.map((appt) => appt.id).filter((id) => !busyIds.includes(id));
+    if (ids.length === 0 || bulkLock.current) return;
+    bulkLock.current = true;
+    setIsBulkApproving(true);
+
+    void approveMany(ids).then((results) => {
+      bulkLock.current = false;
+      setIsBulkApproving(false);
+      const failed = results.filter((result) => result.error !== null);
+      const approved = results.length - failed.length;
+      // Whatever was ticked is dealt with: approved ones are no longer pending, and a failed
+      // one is better ticked again on purpose than retried blindly.
+      setSelectedIds(new Set());
+      if (failed.length === 0) {
+        showSuccess(
+          `${approved} ${approved === 1 ? 'appointment' : 'appointments'} APPROVED! Client notification emails queued.`,
+        );
+        return;
+      }
+      // A 401 is skipped: the session-expiry flow already told the user.
+      const firstError = failed[0]!.error;
+      const status = firstError instanceof SessionExpiredError ? 401 : getHttpStatus(firstError);
+      if (status === 401) return;
+      // The server's reason for the first failure (e.g. "slot already taken") follows the count.
+      const reason = getApiErrorMessage(firstError, 'Please try again.');
+      showError(
+        approved === 0
+          ? `None of the ${results.length} selected appointments could be approved. ${reason}`
+          : `Approved ${approved} of ${results.length}; ${failed.length} could not be approved. ${reason}`,
+      );
+    });
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -236,21 +304,62 @@ export const AdminDashboardScreen: React.FC = () => {
                 )}
               </View>
             ) : (
-              <FlatList
-                data={appointments}
-                keyExtractor={(item) => item.id.toString()}
-                contentContainerStyle={styles.listContent}
-                renderItem={({ item }) => (
-                  <AppointmentRow
-                    item={item}
-                    overdue={item.status === 'PENDING' && isOverdue(item.bookingDate, now)}
-                    isBusy={busyIds.includes(item.id)}
-                    onApprove={handleApprove}
-                    onDeny={handleDeny}
-                    onCancel={handleCancel}
-                  />
+              <>
+                {/* BULK APPROVE: only pending bookings can be ticked; the bar shows once there are some. */}
+                {pendingOnPage.length > 0 && (
+                  <View style={styles.bulkBar}>
+                    <TouchableOpacity
+                      style={styles.bulkSelectAll}
+                      onPress={toggleAllPending}
+                      disabled={isBulkApproving}
+                      accessibilityRole="checkbox"
+                      accessibilityLabel={`Select all ${pendingOnPage.length} pending on this page`}
+                      accessibilityState={{
+                        checked: allPendingSelected ? true : selectedCount > 0 ? 'mixed' : false,
+                        disabled: isBulkApproving,
+                      }}
+                    >
+                      <SelectBox
+                        checked={allPendingSelected}
+                        mixed={selectedCount > 0 && !allPendingSelected}
+                        disabled={isBulkApproving}
+                      />
+                      <Text style={styles.bulkSelectAllText}>
+                        Select all {pendingOnPage.length} pending on this page
+                      </Text>
+                    </TouchableOpacity>
+                    <Text style={styles.bulkCount} accessibilityLiveRegion="polite">
+                      {selectedCount} selected
+                    </Text>
+                    <Button
+                      title={isBulkApproving ? 'Approving…' : 'Approve selected'}
+                      variant="primary"
+                      size="sm"
+                      disabled={selectedCount === 0 || isBulkApproving}
+                      onPress={approveSelected}
+                      style={styles.bulkApproveBtn}
+                    />
+                  </View>
                 )}
-              />
+                <FlatList
+                  data={appointments}
+                  keyExtractor={(item) => item.id.toString()}
+                  contentContainerStyle={styles.listContent}
+                  renderItem={({ item }) => (
+                    <AppointmentRow
+                      item={item}
+                      overdue={item.status === 'PENDING' && isOverdue(item.bookingDate, now)}
+                      isBusy={busyIds.includes(item.id)}
+                      isSelected={selectedIds.has(item.id)}
+                      isBulkApproving={isBulkApproving}
+                      onToggleSelected={toggleSelected}
+                      onApprove={handleApprove}
+                      onDeny={handleDeny}
+                      onCancel={handleCancel}
+                    />
+                  )}
+                />
+              </>
             )}
 
             {/* Pagination */}
@@ -281,10 +390,38 @@ export const AdminDashboardScreen: React.FC = () => {
   );
 };
 
+/** The box of a checkbox (the touchable around it carries the role and state). */
+function SelectBox({
+  checked,
+  mixed = false,
+  disabled,
+}: {
+  checked: boolean;
+  mixed?: boolean;
+  disabled: boolean;
+}) {
+  return (
+    <View
+      style={[
+        styles.selectBox,
+        (checked || mixed) && styles.selectBoxOn,
+        disabled && styles.selectBoxDisabled,
+      ]}
+    >
+      {checked || mixed ? (
+        <Ionicons name={checked ? 'checkmark' : 'remove'} size={12} color={colors.obsidian.bg} />
+      ) : null}
+    </View>
+  );
+}
+
 interface AppointmentRowProps {
   item: AppointmentItem;
   overdue: boolean;
   isBusy: boolean;
+  isSelected: boolean;
+  isBulkApproving: boolean;
+  onToggleSelected: (id: number) => void;
   onApprove: (id: number) => void;
   onDeny: (id: number) => void;
   onCancel: (appointment: AppointmentItem) => void;
@@ -299,16 +436,35 @@ const AppointmentRow = memo(function AppointmentRow({
   item,
   overdue,
   isBusy,
+  isSelected,
+  isBulkApproving,
+  onToggleSelected,
   onApprove,
   onDeny,
   onCancel,
 }: AppointmentRowProps) {
   // Cancelled bookings are final: no approve/decline actions.
   const isCancelled = item.status.toUpperCase() === 'CANCELLED';
+  // Only pending bookings can be ticked for a bulk approve.
+  const selectionDisabled = isBulkApproving || isBusy;
   return (
     <Card style={[styles.appCard, overdue && styles.overdueCard]}>
       <View style={styles.cardTop}>
-        <Text style={styles.publicId}>{item.publicId}</Text>
+        <View style={styles.cardTopStart}>
+          {item.status === 'PENDING' && (
+            <TouchableOpacity
+              onPress={() => onToggleSelected(item.id)}
+              disabled={selectionDisabled}
+              hitSlop={10}
+              accessibilityRole="checkbox"
+              accessibilityLabel={`Select booking of ${item.customerName}`}
+              accessibilityState={{ checked: isSelected, disabled: selectionDisabled }}
+            >
+              <SelectBox checked={isSelected} disabled={selectionDisabled} />
+            </TouchableOpacity>
+          )}
+          <Text style={styles.publicId}>{item.publicId}</Text>
+        </View>
         {overdue ? (
           <View style={styles.overdueBadge}>
             <Text style={styles.overdueBadgeText}>OVERDUE</Text>
@@ -540,6 +696,58 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 6,
+  },
+  cardTopStart: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  // Bulk approve
+  bulkBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 12,
+    rowGap: 8,
+    borderWidth: 1,
+    borderColor: colors.obsidian.border,
+    backgroundColor: colors.obsidian.card,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 10,
+  },
+  bulkSelectAll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  bulkSelectAllText: {
+    color: colors.text.secondary,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  bulkCount: {
+    color: colors.text.muted,
+    fontSize: 12,
+  },
+  bulkApproveBtn: {
+    marginLeft: 'auto',
+  },
+  selectBox: {
+    width: 18,
+    height: 18,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: colors.gold.main,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  selectBoxOn: {
+    backgroundColor: colors.gold.main,
+  },
+  selectBoxDisabled: {
+    opacity: 0.5,
   },
   publicId: {
     color: colors.gold.main,

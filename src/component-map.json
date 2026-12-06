@@ -330,7 +330,7 @@
       "notes": "Web: route /customer/book hosts the same booking wizard, pre-filled from the session (BookingStore.prefillFromSession). Mobile: the customer tab navigator's booking tab."
     },
     {
-      "feature": "Admin Appointment List (filter, search, approve/deny/delete)",
+      "feature": "Admin Appointment List (filter, search, approve/deny/delete, bulk approve)",
       "webComponent": "frontend/src/app/features/admin/admin-appointments-tab.ts",
       "webTemplate": "frontend/src/app/features/admin/admin-appointments-tab.html",
       "mobileComponent": "src/features/admin/AdminDashboardScreen.tsx",
@@ -338,7 +338,7 @@
         "web": "frontend/src/app/features/admin/appointment.store.ts",
         "mobile": "src/core/appointments/useAppointments.ts"
       },
-      "notes": "Mobile renders the list on the dashboard screen itself.",
+      "notes": "Mobile renders the list on the dashboard screen itself. Bulk approve: web's selection and approveSelected (admin-appointments-tab) live in AdminDashboardScreen; AppointmentActions.approveMany (4 at a time, a lock per booking, one reload at the end) is useBookingActions().approveMany, through useBatchApproveAppointment. Mobile writes each approval into the cache as it is answered, as its single approve does, so an approved row never shows PENDING with its buttons unlocked; web shows the new status at the reload. One tickbox per row instead of web's desktop and phone pair.",
       "bookingActions": {
         "web": "frontend/src/app/features/admin/appointment-actions.ts",
         "mobile": "src/features/admin/useBookingActions.ts"
