@@ -15,7 +15,7 @@ const MAX_LENGTH = 120;
 
 /**
  * Owner · catalog · storefront: the promo strip at the top of the home screen and the website.
- * Empty hides it. Starts from the published text; a save refetches the shop info.
+ * Empty hides it. Starts from the published text; a save puts the stored text into the shop info.
  */
 export const AnnouncementEditor: React.FC = () => {
   const { announcement, loaded } = useShopInfo();
