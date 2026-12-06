@@ -26,10 +26,9 @@ export const useUpdateAnnouncement = () => {
   return useMutation({
     mutationFn: (request: AnnouncementRequest) => announcementApi.updateAnnouncement(request),
     onSuccess: async (saved) => {
-      // A refetch would not reach the server: `/public/shop` is cached for 5 minutes and the
-      // native HTTP cache answers it from disk with the old text (docs/agents/gotchas.md). The
-      // response is what the server stored, so it goes into the cache instead. A refetch already
-      // in flight is cancelled first, so it cannot land the old text afterwards.
+      // The response is what the server stored, so it goes straight into the cache instead of
+      // refetching `/public/shop`. A refetch already in flight (a launch prefetch, a focus refetch)
+      // is cancelled first: it may have read the old text and would otherwise land it afterwards.
       await queryClient.cancelQueries({ queryKey: shopInfoQuery.queryKey });
       if (queryClient.getQueryData(shopInfoQuery.queryKey) === undefined) {
         void queryClient.invalidateQueries({ queryKey: shopInfoQuery.queryKey });

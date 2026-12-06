@@ -35,8 +35,7 @@ describe('useUpdateAnnouncement', () => {
 
   afterEach(() => queryClient.clear());
 
-  // `/public/shop` is cached for 5 minutes and the native HTTP cache would answer a refetch
-  // from disk with the old text, so the saved text has to come from the PUT's response.
+  // The saved text comes from the PUT's response; no refetch of `/public/shop` is needed.
   it('puts the stored text into the shop info instead of refetching it', async () => {
     queryClient.setQueryData(shopInfoQuery.queryKey, shopInfo('Old promo'));
     client.put.mockResolvedValueOnce({ data: { active: true, message: 'Summer sale' } });
