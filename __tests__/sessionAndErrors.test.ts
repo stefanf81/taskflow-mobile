@@ -126,6 +126,13 @@ describe('api/publicEndpoints', () => {
     ['get', '/api/v1/customer/appointments'],
     ['delete', '/api/v1/customer/appointments/abc'],
     ['get', '/api/v1/notifications'],
+    // Only POST (a review) and GET (the ratings) are public under /reviews/public/.
+    ['put', '/api/v1/reviews/public/abc'],
+    ['delete', '/api/v1/reviews/public/abc'],
+    ['patch', '/api/v1/reviews/public/abc'],
+    ['get', '/api/v1/reviews/public/abc'],
+    ['post', '/api/v1/reviews/public/barber-ratings'],
+    ['delete', '/api/v1/reviews/public/barber-ratings'],
     ['get', undefined],
     ['get', ''],
   ])('%s %s is protected', (method, url) => {

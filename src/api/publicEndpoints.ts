@@ -5,11 +5,17 @@
  * never attaches the bearer token to these calls: Spring answers 401 for an
  * expired/revoked token even on permitAll routes, which would otherwise break a
  * guest-capable flow (e.g. a booking) for a user whose token just expired.
+ *
+ * `__tests__/publicEndpointsContract.test.ts` checks every operation of `api/openapi.json` against
+ * these rules. Two public operations are deliberately left out:
+ * - `POST /api/v1/auth/logout` carries the captured bearer token, so the server can revoke the
+ *   session family through its `sid` (ADR-023); a 401 on it never ends a session either.
+ * - `GET /api/v1/auth/csrf` is the web app's cookie bootstrap; the app never calls it.
  */
 
 interface Rule {
-  /** Lower-case HTTP methods, or null for any method. */
-  methods: readonly string[] | null;
+  /** Lower-case HTTP methods. */
+  methods: readonly string[];
   test: (path: string) => boolean;
 }
 
@@ -46,8 +52,12 @@ const rules: readonly Rule[] = [
       (p.startsWith('/api/v1/catalog/') && p !== '/api/v1/catalog/retired'),
   },
   { methods: ['get'], test: (p) => p === '/api/v1/barbers' },
-  // Guest reviews (any method)
-  { methods: null, test: (p) => p.startsWith('/api/v1/reviews/public/') },
+  // Guest reviews: a customer reviews a past booking by its public ID; anyone reads the ratings.
+  {
+    methods: ['post'],
+    test: (p) => /^\/api\/v1\/reviews\/public\/(?!barber-ratings$)[^/]+$/.test(p),
+  },
+  { methods: ['get'], test: (p) => p === '/api/v1/reviews/public/barber-ratings' },
 ];
 
 function pathOf(url: string): string {
@@ -62,6 +72,6 @@ export function isPublicEndpoint(method: string | undefined, url: string | undef
   const m = (method ?? 'get').toLowerCase();
   const path = pathOf(url);
   return rules.some(
-    (rule) => (rule.methods === null || rule.methods.includes(m)) && rule.test(path),
+    (rule) => rule.methods.includes(m) && rule.test(path),
   );
 }
