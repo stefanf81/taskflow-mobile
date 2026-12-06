@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, render, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { AdminSchedulesScreen } from '../src/features/admin/AdminSchedulesScreen';
 
 const mockMutateAsync = jest.fn();
@@ -9,28 +9,31 @@ const mockCreateMutate = jest.fn();
 const mockScheduleRefetch = jest.fn();
 const mockBarbersRefetch = jest.fn();
 const mockTimeOffRefetch = jest.fn();
-let mockBarbersError = false;
-let mockTimeOffError = false;
+// 'failed': the first load failed (no data); 'stale': a background refetch failed (data kept).
+let mockBarbersError: false | 'failed' | 'stale' = false;
+let mockTimeOffError: false | 'failed' | 'stale' = false;
 let mockSchedule: { data?: { days: { dayOfWeek: number; opens: string; closes: string }[]; revision: string }; isError: boolean };
 
 jest.mock('../src/core/barbers/useBarbers', () => ({
   useAdminBarbers: () => ({
-    data: mockBarbersError
-      ? []
-      : [
-          { id: 1, name: 'Alex the Barber', email: '', phone: '' },
-          { id: 2, name: 'Sara the Stylist', email: '', phone: '' },
-        ],
+    data:
+      mockBarbersError === 'failed'
+        ? undefined
+        : [
+            { id: 1, name: 'Alex the Barber', email: '', phone: '' },
+            { id: 2, name: 'Sara the Stylist', email: '', phone: '' },
+          ],
     isLoading: false,
-    isError: mockBarbersError,
+    isError: mockBarbersError !== false,
     refetch: mockBarbersRefetch,
   }),
   useBarberTimeOff: () => ({
-    data: mockTimeOffError
-      ? []
-      : [{ id: 1, startDate: '2026-08-01', endDate: '2026-08-03', reason: 'Vacation' }],
+    data:
+      mockTimeOffError === 'failed'
+        ? undefined
+        : [{ id: 1, startDate: '2026-08-01', endDate: '2026-08-03', reason: 'Vacation' }],
     isLoading: false,
-    isError: mockTimeOffError,
+    isError: mockTimeOffError !== false,
     refetch: mockTimeOffRefetch,
   }),
   useAddTimeOff: () => ({
@@ -85,7 +88,7 @@ describe('AdminSchedulesScreen', () => {
   });
 
   it('shows error state and retries when the staff roster fails to load', async () => {
-    mockBarbersError = true;
+    mockBarbersError = 'failed';
     await render(<AdminSchedulesScreen />);
     expect(screen.getByText("Couldn't load the staff roster.")).toBeTruthy();
     await fireEvent.press(screen.getByText('Retry'));
@@ -93,11 +96,73 @@ describe('AdminSchedulesScreen', () => {
   });
 
   it('shows error state and retries when time-off fails to load', async () => {
-    mockTimeOffError = true;
+    mockTimeOffError = 'failed';
     await render(<AdminSchedulesScreen />);
     expect(screen.getByText('Could not load scheduled time-off.')).toBeTruthy();
     await fireEvent.press(screen.getByText('Retry'));
     expect(mockTimeOffRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the loaded roster and time-off when a background refetch fails', async () => {
+    mockBarbersError = 'stale';
+    mockTimeOffError = 'stale';
+    await render(<AdminSchedulesScreen />);
+    expect(screen.getByText("Couldn't refresh the staff roster. Showing the last loaded list.")).toBeTruthy();
+    expect(screen.getByText("Couldn't refresh the time-off. Showing the last loaded list.")).toBeTruthy();
+    expect(screen.getByText('Alex the Barber')).toBeTruthy();
+    expect(screen.getByText('2026-08-01 → 2026-08-03')).toBeTruthy();
+    expect(screen.queryByText("Couldn't load the staff roster.")).toBeNull();
+  });
+
+  describe('add time off', () => {
+    const fillDates = async () => {
+      await fireEvent.changeText(screen.getByPlaceholderText('2026-08-01'), ' 2026-09-01 ');
+      await fireEvent.changeText(screen.getByPlaceholderText('2026-08-05'), '2026-09-02');
+    };
+
+    it('sends the trimmed entry, clears the form and confirms it was added', async () => {
+      mockMutateAsync.mockResolvedValue({});
+      await render(<AdminSchedulesScreen />);
+      await fillDates();
+      await fireEvent.press(screen.getByText('Add Time-Off Record'));
+
+      expect(mockMutateAsync).toHaveBeenCalledWith({
+        barberId: 1,
+        data: { startDate: '2026-09-01', endDate: '2026-09-02', reason: '' },
+      });
+      expect(await screen.findByText('Time off added successfully.')).toBeTruthy();
+      expect(screen.getByPlaceholderText('2026-08-01').props.value).toBe('');
+    });
+
+    it('keeps the entry and shows the server message when it is rejected', async () => {
+      mockMutateAsync.mockRejectedValue(new Error('End before start.'));
+      await render(<AdminSchedulesScreen />);
+      await fillDates();
+      await fireEvent.press(screen.getByText('Add Time-Off Record'));
+
+      expect(await screen.findByText('End before start.')).toBeTruthy();
+      expect(screen.queryByText('Time off added successfully.')).toBeNull();
+      expect(screen.getByPlaceholderText('2026-08-05').props.value).toBe('2026-09-02');
+    });
+
+    it('sends a double tap once', async () => {
+      let resolve: (value: unknown) => void = () => {};
+      mockMutateAsync.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+      await render(<AdminSchedulesScreen />);
+      await fillDates();
+      // fireEvent settles with the handler, which waits for the request: the first tap is left
+      // pending so the second one lands while the request is still in flight.
+      const button = screen.getByText('Add Time-Off Record');
+      const firstTap = fireEvent.press(button);
+      await waitFor(() => expect(mockMutateAsync).toHaveBeenCalledTimes(1));
+      await fireEvent.press(button);
+      expect(mockMutateAsync).toHaveBeenCalledTimes(1);
+
+      await act(async () => resolve({}));
+      await firstTap;
+      expect(screen.getByText('Time off added successfully.')).toBeTruthy();
+      expect(mockMutateAsync).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('weekly hours', () => {
@@ -215,6 +280,17 @@ describe('AdminSchedulesScreen', () => {
       await waitFor(() =>
         expect(screen.getByText('The schedule changed. Reload it before saving.')).toBeTruthy(),
       );
+    });
+
+    it('keeps the editor and its draft when reloading the hours fails', async () => {
+      const { rerender } = await render(<AdminSchedulesScreen />);
+      await fireEvent.changeText(closes('Monday'), '15:00');
+
+      mockSchedule = { ...mockSchedule, isError: true };
+      await rerender(<AdminSchedulesScreen />);
+      expect(screen.getByText("Couldn't reload the weekly hours. Showing the last loaded hours.")).toBeTruthy();
+      expect(closes('Monday').props.value).toBe('15:00');
+      expect(screen.queryByText('Could not load the weekly hours.')).toBeNull();
     });
 
     it('offers a retry when the weekly hours cannot be loaded', async () => {

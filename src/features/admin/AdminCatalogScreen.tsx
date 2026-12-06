@@ -33,7 +33,8 @@ export const AdminCatalogScreen: React.FC = () => {
   // The retired list is only requested once its tab is opened.
   const active = useCatalog();
   const retired = useRetiredServices({ enabled: showingRetired });
-  const { data: services = [], isLoading, isError, refetch } = showingRetired ? retired : active;
+  const { data, isLoading, isError, refetch } = showingRetired ? retired : active;
+  const services = data ?? [];
 
   const restoreMutation = useRestoreService();
   const createMutation = useCreateService();
@@ -142,7 +143,17 @@ export const AdminCatalogScreen: React.FC = () => {
           </View>
         )}
 
-        {isError ? (
+        {/* Data first: a failed background refetch keeps the list already loaded. */}
+        {isError && data !== undefined && (
+          <ErrorMessage
+            message={
+              showingRetired
+                ? "Couldn't refresh the retired services. Showing the last loaded list."
+                : "Couldn't refresh the service catalog. Showing the last loaded list."
+            }
+          />
+        )}
+        {isError && data === undefined ? (
           <ErrorState
             message={
               showingRetired

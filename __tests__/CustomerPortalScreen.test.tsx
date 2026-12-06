@@ -271,11 +271,21 @@ describe('CustomerPortalScreen', () => {
 
   it('shows error state and retries when bookings fail to load', async () => {
     mockIsError = true;
+    mockAppointmentsData = undefined as unknown as AppointmentPage; // a failed first load has no data
     await render(<CustomerPortalScreen />);
     expect(screen.getByText("Couldn't load your bookings.")).toBeTruthy();
     expect(screen.queryByText('No Bookings Found')).toBeNull();
     await fireEvent.press(screen.getByText('Retry'));
     expect(mockRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the loaded bookings (and their actions) when a background refetch fails', async () => {
+    mockIsError = true;
+    await render(<CustomerPortalScreen />);
+    expect(screen.getByText("Couldn't refresh your bookings. Showing the last loaded list.")).toBeTruthy();
+    expect(screen.getByText('TF-0001')).toBeTruthy();
+    expect(screen.getByText('Cancel Booking')).toBeTruthy();
+    expect(screen.queryByText("Couldn't load your bookings.")).toBeNull();
   });
 
   // ============ SIGN OUT ============

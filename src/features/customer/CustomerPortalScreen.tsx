@@ -174,7 +174,11 @@ export const CustomerPortalScreen: React.FC = () => {
 
         <Text style={styles.sectionTitle}>My Bookings</Text>
 
-        {isError ? (
+        {/* Data first: a failed background refetch keeps the bookings already loaded. */}
+        {isError && data !== undefined && (
+          <ErrorMessage message="Couldn't refresh your bookings. Showing the last loaded list." />
+        )}
+        {isError && data === undefined ? (
           <ErrorState message="Couldn't load your bookings." onRetry={() => refetch()} />
         ) : isLoading ? (
           <LoadingIndicator message="Loading your appointments..." />

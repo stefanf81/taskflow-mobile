@@ -26,7 +26,8 @@ type ProductDraft = { name: string; sizeLabel: string; price: string; sortOrder:
  * landing pages list (display only, never booked). Add, edit, delete; every save refetches the list.
  */
 export const RetailProductsPanel: React.FC = () => {
-  const { data: products = [], isLoading, isError, refetch } = useRetailProducts();
+  const { data, isLoading, isError, refetch } = useRetailProducts();
+  const products = data ?? [];
   const saveMutation = useSaveRetailProduct();
   const deleteMutation = useDeleteRetailProduct();
   const pending = saveMutation.isPending || deleteMutation.isPending;
@@ -113,7 +114,11 @@ export const RetailProductsPanel: React.FC = () => {
         <Button title="Add product" disabled={pending} onPress={() => openEditor()} style={styles.addButton} />
       )}
 
-      {isError ? (
+      {/* Data first: a failed background refetch keeps the products already loaded. */}
+      {isError && data !== undefined && (
+        <ErrorMessage message="Couldn't refresh the products. Showing the last loaded list." />
+      )}
+      {isError && data === undefined ? (
         <ErrorState message="Couldn't load the products." onRetry={() => refetch()} />
       ) : isLoading ? (
         <LoadingIndicator message="Loading products..." />

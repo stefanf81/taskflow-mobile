@@ -19,6 +19,7 @@ import { Button } from '../../components/common/Button';
 import { LoadingIndicator } from '../../components/common/LoadingIndicator';
 import { EmptyState } from '../../components/common/EmptyState';
 import { ErrorState } from '../../components/common/ErrorState';
+import { ErrorMessage } from '../../components/common/ErrorMessage';
 import { useCatalog } from '../../core/catalog/useCatalog';
 import { GuestTabParamList, RootStackParamList } from '../../types/navigation';
 import { colors } from '../../theme/colors';
@@ -60,7 +61,8 @@ export const CatalogScreen: React.FC = () => {
       }),
     );
   };
-  const { data: services = [], isLoading, isError, refetch } = useCatalog();
+  const { data, isLoading, isError, refetch } = useCatalog();
+  const services = data ?? [];
 
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -116,7 +118,11 @@ export const CatalogScreen: React.FC = () => {
         </ScrollView>
 
         {/* List of Services */}
-        {isError ? (
+        {/* Data first: a failed background refetch keeps the catalog already loaded. */}
+        {isError && data !== undefined && (
+          <ErrorMessage message="Couldn't refresh the catalog. Showing the last loaded services." />
+        )}
+        {isError && data === undefined ? (
           <ErrorState message="Couldn't load the service catalog." onRetry={() => refetch()} />
         ) : isLoading ? (
           <LoadingIndicator message="Fetching catalog..." />

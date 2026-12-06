@@ -6,15 +6,17 @@ import { Card } from '../../components/common/Card';
 import { LoadingIndicator } from '../../components/common/LoadingIndicator';
 import { EmptyState } from '../../components/common/EmptyState';
 import { ErrorState } from '../../components/common/ErrorState';
+import { ErrorMessage } from '../../components/common/ErrorMessage';
 import { useNotifications } from './useNotifications';
 import { colors, semantic, withAlpha } from '../../theme/colors';
 
 export const AdminNotificationsScreen: React.FC = () => {
   // Poll only while this tab is the focused one (and the app is active).
   const isFocused = useIsFocused();
-  const { data: notifications = [], isLoading, isError, refetch } = useNotifications({
+  const { data, isLoading, isError, refetch } = useNotifications({
     poll: isFocused,
   });
+  const notifications = data ?? [];
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -24,7 +26,11 @@ export const AdminNotificationsScreen: React.FC = () => {
           <Text style={styles.title}>Email Audit Log</Text>
         </View>
 
-        {isError ? (
+        {/* Data first: a failed poll keeps the outbox already loaded. */}
+        {isError && data !== undefined && (
+          <ErrorMessage message="Couldn't refresh the outbox. Showing the last loaded emails." />
+        )}
+        {isError && data === undefined ? (
           <ErrorState
             message="Couldn't load the notification outbox."
             onRetry={() => refetch()}

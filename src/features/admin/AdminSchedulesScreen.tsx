@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -26,20 +26,24 @@ import { getApiErrorMessage } from '../../utils/errors';
 
 export const AdminSchedulesScreen: React.FC = () => {
   const {
-    data: barbers = [],
+    data: barbersData,
     isLoading: loadingBarbers,
     isError: barbersError,
     refetch: refetchBarbers,
   } = useAdminBarbers();
+  const barbers = barbersData ?? [];
   const [selectedBarberId, setSelectedBarberId] = useState<number | null>(null);
 
   const {
-    data: timeOffs = [],
+    data: timeOffData,
     isLoading: loadingTimeOff,
     isError: timeOffError,
     refetch: refetchTimeOff,
   } = useBarberTimeOff(selectedBarberId);
+  const timeOffs = timeOffData ?? [];
   const addTimeOffMutation = useAddTimeOff();
+  // `isPending` lags a render behind the tap, so a second tap could send the time off twice.
+  const addingTimeOff = useRef(false);
   const schedule = useBarberSchedule(selectedBarberId);
   // Messages of the barber and weekly-hours actions (they outlive the editor's remount).
   const [staffMessage, setStaffMessage] = useState<{ error?: string; success?: string }>({});
@@ -56,13 +60,16 @@ export const AdminSchedulesScreen: React.FC = () => {
   }, [barbers]);
 
   const handleAddTimeOff = async () => {
-    if (!selectedBarberId) return;
+    if (!selectedBarberId || addingTimeOff.current) return;
     if (!startDate.trim() || !endDate.trim()) {
       setError('Start date and end date are required.');
       return;
     }
 
+    addingTimeOff.current = true;
     setError(null);
+    setStaffMessage({});
+    // No `finally`: the React Compiler cannot compile one, so each branch releases the lock.
     try {
       await addTimeOffMutation.mutateAsync({
         barberId: selectedBarberId,
@@ -72,13 +79,16 @@ export const AdminSchedulesScreen: React.FC = () => {
           reason: reason.trim(),
         },
       });
-
-      setStartDate('');
-      setEndDate('');
-      setReason('');
     } catch (err: unknown) {
+      addingTimeOff.current = false;
       setError(getApiErrorMessage(err, 'Failed to record time-off.'));
+      return;
     }
+    addingTimeOff.current = false;
+    setStartDate('');
+    setEndDate('');
+    setReason('');
+    setStaffMessage({ success: 'Time off added successfully.' });
   };
 
   return (
@@ -96,9 +106,14 @@ export const AdminSchedulesScreen: React.FC = () => {
           </Text>
         ) : null}
 
+        {/* Data first: a failed background refetch keeps what is already loaded (and the
+            weekly-hours draft, which an unmounted editor would lose). */}
+        {barbersError && barbersData !== undefined && (
+          <ErrorMessage message="Couldn't refresh the staff roster. Showing the last loaded list." />
+        )}
         {loadingBarbers ? (
           <LoadingIndicator message="Loading staff..." />
-        ) : barbersError ? (
+        ) : barbersError && barbersData === undefined ? (
           <ErrorState
             message="Couldn't load the staff roster."
             onRetry={() => void refetchBarbers()}
@@ -122,8 +137,11 @@ export const AdminSchedulesScreen: React.FC = () => {
             </ScrollView>
 
             {/* Weekly hours of the selected barber; remounted per barber and revision. */}
+            {selectedBarberId !== null && schedule.isError && schedule.data?.revision ? (
+              <ErrorMessage message="Couldn't reload the weekly hours. Showing the last loaded hours." />
+            ) : null}
             {selectedBarberId !== null &&
-              (schedule.isError ? (
+              (schedule.isError && !schedule.data?.revision ? (
                 <Card style={styles.emptyCard}>
                   <Text style={styles.emptyText}>Could not load the weekly hours.</Text>
                   <Button
@@ -147,9 +165,12 @@ export const AdminSchedulesScreen: React.FC = () => {
 
             {/* Time Off List */}
             <Text style={[styles.sectionLabel, { marginTop: 16 }]}>Scheduled Absences</Text>
+            {timeOffError && timeOffData !== undefined && (
+              <ErrorMessage message="Couldn't refresh the time-off. Showing the last loaded list." />
+            )}
             {loadingTimeOff ? (
               <LoadingIndicator message="Fetching time-off..." />
-            ) : timeOffError ? (
+            ) : timeOffError && timeOffData === undefined ? (
               <Card style={styles.emptyCard}>
                 <Text style={styles.emptyText}>Could not load scheduled time-off.</Text>
                 <Button
