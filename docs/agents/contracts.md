@@ -22,7 +22,10 @@ design tokens and the features. This repository is a consumer:
 upstream:check` (CI: `upstream-sync.yml`, "Upstream contract", on every push and pull request)
 fails when any vendored file differs from upstream at that commit, when a web path in the
 component map does not exist there, or when the pinned backend image was built from a commit whose
-`api/openapi.json` differs.
+`api/openapi.json` differs. It reads the files here through the git index as well as the disk, so a
+vendored path holding a symlink, a submodule or a file force-added under `node_modules/` fails too,
+and it asks the registry for the pinned digest's `org.opencontainers.image.revision` label, which
+must be the `revision` recorded in `upstream.json`.
 
 **Never edit a vendored file here.** A contract or rule change starts upstream: a backend DTO or
 endpoint change goes through upstream's contract workflow (`api:spec:update`, `sync:api-types`,
