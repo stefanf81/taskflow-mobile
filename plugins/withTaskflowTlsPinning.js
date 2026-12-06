@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const {
   AndroidConfig,
+  BaseMods,
   withAndroidManifest,
   withDangerousMod,
   withFinalizedMod,
@@ -203,6 +204,68 @@ async function enforceAndroidPinning(platformProjectRoot, pinning) {
   }
 }
 
+/** ATS keys that let traffic around the pinned, TLS-only policy. */
+const ATS_BYPASS_KEYS = [
+  'NSAllowsArbitraryLoadsInWebContent',
+  'NSAllowsArbitraryLoadsForMedia',
+  'NSAllowsLocalNetworking',
+];
+
+/**
+ * The iOS counterpart of enforceAndroidPinning, also a FINALIZED mod: it reads the Info.plist
+ * that was written after every plugin's infoPlist mod ran and fails the build unless App
+ * Transport Security is still TLS-only and the API host still carries exactly our pins. An
+ * infoPlist mod registered by another plugin can run after ours and add an exception domain or
+ * re-enable arbitrary loads; Info.plist offers nothing to force back, so this fails instead.
+ */
+function iosTransportSecurityProblems(infoPlist, pinning) {
+  const ats = infoPlist?.NSAppTransportSecurity;
+  if (!ats || typeof ats !== 'object') {
+    return ['NSAppTransportSecurity is missing'];
+  }
+  const problems = [];
+  if (ats.NSAllowsArbitraryLoads !== false) {
+    problems.push(`NSAllowsArbitraryLoads is ${JSON.stringify(ats.NSAllowsArbitraryLoads)}, not false`);
+  }
+  for (const key of ATS_BYPASS_KEYS) {
+    if (ats[key] === true) {
+      problems.push(`${key} is true`);
+    }
+  }
+  const exceptions = Object.keys(ats.NSExceptionDomains ?? {});
+  if (exceptions.length > 0) {
+    problems.push(`NSExceptionDomains allows ${exceptions.join(', ')}`);
+  }
+  const domain = ats.NSPinnedDomains?.[pinning.hostname];
+  const identities = (list) => (Array.isArray(list) ? list.map((entry) => entry?.['SPKI-SHA256-BASE64']) : []);
+  const same = (actual, expected) =>
+    actual.length === expected.length && expected.every((pin) => actual.includes(pin));
+  if (
+    !domain ||
+    domain.NSIncludesSubdomains !== false ||
+    !same(identities(domain.NSPinnedCAIdentities), pinning.pins) ||
+    !same(identities(domain.NSPinnedLeafIdentities), pinning.leafPins)
+  ) {
+    problems.push(`NSPinnedDomains.${pinning.hostname} is missing or does not carry the configured pins`);
+  }
+  return problems;
+}
+
+async function enforceIosPinning(config, pinning) {
+  const provider = BaseMods.getIosModFileProviders().infoPlist;
+  const infoPlistPath = await provider.getFilePath(config);
+  // A throwaway config: read() merges config.ios.infoPlist over the file, which would hide what
+  // was actually written.
+  const written = await provider.read(infoPlistPath, { modRequest: config.modRequest });
+  const problems = iosTransportSecurityProblems(written, pinning);
+  if (problems.length > 0) {
+    throw new Error(
+      `TASKFLOW_TLS_POLICY=required: the final Info.plist (${infoPlistPath}) weakens App Transport ` +
+        `Security, probably through another plugin or ios.infoPlist in app.json: ${problems.join('; ')}.`,
+    );
+  }
+}
+
 module.exports = function withTaskflowTlsPinning(config, props = {}) {
   const pinning = getPinningConfig(props);
   if (!pinning) {
@@ -231,9 +294,14 @@ module.exports = function withTaskflowTlsPinning(config, props = {}) {
     return config;
   }]);
 
-  return withInfoPlist(config, (config) => {
+  config = withInfoPlist(config, (config) => {
     const transportSecurity = config.modResults.NSAppTransportSecurity ?? {};
     transportSecurity.NSAllowsArbitraryLoads = false;
+    // The prebuild template turns on NSAllowsLocalNetworking (plain HTTP to local hosts, for
+    // Metro). A release build that requires pinning has no use for it.
+    for (const key of ATS_BYPASS_KEYS) {
+      delete transportSecurity[key];
+    }
 
     const domain = {
       NSIncludesSubdomains: false,
@@ -253,6 +321,12 @@ module.exports = function withTaskflowTlsPinning(config, props = {}) {
     config.modResults.NSAppTransportSecurity = transportSecurity;
     return config;
   });
+
+  // Order-independent loud failure (see enforceIosPinning).
+  return withFinalizedMod(config, ['ios', async (config) => {
+    await enforceIosPinning(config, pinning);
+    return config;
+  }]);
 };
 
 // Test seams for test/security/tls-pinning.test.cjs (the default export stays
@@ -260,4 +334,5 @@ module.exports = function withTaskflowTlsPinning(config, props = {}) {
 module.exports.getPinningConfig = getPinningConfig;
 module.exports.androidNetworkSecurityConfig = androidNetworkSecurityConfig;
 module.exports.enforceAndroidPinning = enforceAndroidPinning;
+module.exports.iosTransportSecurityProblems = iosTransportSecurityProblems;
 module.exports.NETWORK_SECURITY_CONFIG_REF = NETWORK_SECURITY_CONFIG_REF;

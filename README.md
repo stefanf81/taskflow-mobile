@@ -88,7 +88,7 @@ Configuration:
 - **Development**: Local HTTP remains available for simulators and emulators.
 - **Preview and production (EAS)**: Set `TASKFLOW_TLS_POLICY=required` and configure `TASKFLOW_API_SPKI_CA_PINS` in the selected EAS environment.
 - **Enforcement**: the plugin writes the Android `network_security_config` (`<pin-set expiration="...">`) and the iOS `NSPinnedDomains` entry (`NSPinnedCAIdentities`) during prebuild; Axios traffic is pinned by the platform networking stack.
-- **Plugin order does not matter**: a finalized config-plugin step re-checks the final `AndroidManifest.xml` and forces `android:networkSecurityConfig` to the pinned config (so `expo-detox-config-plugin`'s cleartext localhost config can never win in a pinned build). It fails the build if `android:usesCleartextTraffic="true"` is set by another plugin or the pinned XML was altered.
+- **Plugin order does not matter**: a finalized config-plugin step re-checks the final `AndroidManifest.xml` and forces `android:networkSecurityConfig` to the pinned config (so `expo-detox-config-plugin`'s cleartext localhost config can never win in a pinned build). It fails the build if `android:usesCleartextTraffic="true"` is set by another plugin or the pinned XML was altered. On iOS the plugin removes the template's `NSAllowsLocalNetworking`, and the same final step reads the written `Info.plist` and fails the build if App Transport Security allows arbitrary loads, has an `NSExceptionDomains` entry or a local-network/web-content/media bypass, or the API host no longer carries exactly the configured pins.
 
 **Which key to pin (do not pin only the leaf).** A pin on the server's *leaf*
 key stops matching the moment the certificate is renewed with a new key

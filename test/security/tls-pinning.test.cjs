@@ -172,6 +172,7 @@ test('optional policy leaves config untouched and registers no mods', () => {
   assert.equal(config.mods.android.dangerous, undefined);
   assert.equal(config.mods.android.finalized, undefined);
   assert.equal(config.mods.ios.infoPlist, undefined);
+  assert.equal(config.mods.ios.finalized, undefined);
 
   // The E2E override is allowed when pinning is not required (local builds).
   process.env.EXPO_PUBLIC_E2E_LOCAL_API = 'true';
@@ -248,6 +249,25 @@ test('ios: leaf identities are emitted only when explicitly configured', async (
     domain.NSPinnedCAIdentities.map((p) => p['SPKI-SHA256-BASE64']),
     [PIN_A, PIN_B],
   );
+});
+
+test('ios: removes the template\'s local-networking and other ATS bypasses', async () => {
+  enableReleasePolicy();
+  const config = plugin(baseConfig());
+  const result = await config.mods.ios.infoPlist({
+    ...config,
+    modResults: {
+      NSAppTransportSecurity: {
+        NSAllowsArbitraryLoads: true,
+        NSAllowsLocalNetworking: true,
+        NSAllowsArbitraryLoadsInWebContent: true,
+        NSAllowsArbitraryLoadsForMedia: true,
+      },
+    },
+  });
+  const ats = result.modResults.NSAppTransportSecurity;
+  assert.deepEqual(Object.keys(ats).sort(), ['NSAllowsArbitraryLoads', 'NSPinnedDomains']);
+  assert.equal(ats.NSAllowsArbitraryLoads, false);
 });
 
 test('ios: preserves other pinned domains already in Info.plist', async () => {
@@ -414,4 +434,102 @@ test('the pre-rename TASKFLOW_API_SPKI_PINS fails the build instead of silently 
 
   delete process.env.TASKFLOW_API_SPKI_PINS;
   assert.doesNotThrow(() => plugin.getPinningConfig({}, NOW));
+});
+
+// ---------------------------------------------------------------------------
+// iOS: the final Info.plist, after every plugin ran
+// ---------------------------------------------------------------------------
+
+// The ATS part of the SDK's bare template (ios/<name>/Info.plist after prebuild).
+const TEMPLATE_INFO_PLIST = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDisplayName</key>
+  <string>TaskFlow</string>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsArbitraryLoads</key>
+    <false/>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
+</dict>
+</plist>
+`;
+
+async function compileIos(order) {
+  const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'taskflow-ios-'));
+  const infoPlistPath = path.join(projectRoot, 'ios/TaskFlow/Info.plist');
+  fs.mkdirSync(path.dirname(infoPlistPath), { recursive: true });
+  fs.writeFileSync(infoPlistPath, TEMPLATE_INFO_PLIST);
+  let config = baseConfig();
+  for (const apply of order) {
+    config = apply(config);
+  }
+  try {
+    await compileModsAsync(config, { projectRoot, platforms: ['ios'] });
+    return fs.readFileSync(infoPlistPath, 'utf8');
+  } finally {
+    fs.rmSync(projectRoot, { recursive: true, force: true });
+  }
+}
+
+/** Another plugin's infoPlist mod that changes App Transport Security. */
+function atsPlugin(change) {
+  const { withInfoPlist } = require('expo/config-plugins');
+  return (config) =>
+    withInfoPlist(config, (config) => {
+      config.modResults.NSAppTransportSecurity ??= {};
+      change(config.modResults.NSAppTransportSecurity);
+      return config;
+    });
+}
+
+test('ios: a pinned build writes a TLS-only Info.plist from the template', async () => {
+  enableReleasePolicy();
+  const written = await compileIos([plugin]);
+  assert.doesNotMatch(written, /NSAllowsLocalNetworking/);
+  assert.match(written, /<key>NSAllowsArbitraryLoads<\/key>\s*<false\/>/);
+  assert.ok(written.includes(`<key>${HOSTNAME}</key>`));
+  assert.ok(written.includes(PIN_A) && written.includes(PIN_B));
+});
+
+for (const [label, change, message] of [
+  ['an exception domain', (ats) => { ats.NSExceptionDomains = { localhost: { NSExceptionAllowsInsecureHTTPLoads: true } }; }, /NSExceptionDomains allows localhost/],
+  ['arbitrary loads', (ats) => { ats.NSAllowsArbitraryLoads = true; }, /NSAllowsArbitraryLoads is true, not false/],
+  ['local networking', (ats) => { ats.NSAllowsLocalNetworking = true; }, /NSAllowsLocalNetworking is true/],
+  ['changed pins', (ats) => { ats.NSPinnedDomains[HOSTNAME].NSPinnedCAIdentities.pop(); }, /does not carry the configured pins/],
+  ['a dropped pinned domain', (ats) => { delete ats.NSPinnedDomains; }, /does not carry the configured pins/],
+]) {
+  test(`ios: a pinned build fails loudly if another plugin adds ${label}`, async () => {
+    enableReleasePolicy();
+    // Expo runs the most recently registered infoPlist mod first, so a plugin listed BEFORE
+    // ours runs after it and has the last word.
+    await assert.rejects(() => compileIos([atsPlugin(change), plugin]), message);
+  });
+}
+
+test('ios: without pinning (optional policy) the template Info.plist is left alone', async () => {
+  const written = await compileIos([plugin, atsPlugin((ats) => { ats.NSExceptionDomains = { localhost: {} }; })]);
+  assert.match(written, /NSAllowsLocalNetworking/);
+  assert.match(written, /NSExceptionDomains/);
+});
+
+test('iosTransportSecurityProblems accepts exactly the configured pins, leaf pins included', () => {
+  const pinning = { hostname: HOSTNAME, pins: [PIN_A, PIN_B], leafPins: [PIN_C] };
+  const ids = (...pins) => pins.map((pin) => ({ 'SPKI-SHA256-BASE64': pin }));
+  const plist = (domain) => ({
+    NSAppTransportSecurity: { NSAllowsArbitraryLoads: false, NSPinnedDomains: { [HOSTNAME]: domain } },
+  });
+  const good = { NSIncludesSubdomains: false, NSPinnedCAIdentities: ids(PIN_B, PIN_A), NSPinnedLeafIdentities: ids(PIN_C) };
+  assert.deepEqual(plugin.iosTransportSecurityProblems(plist(good), pinning), []);
+  for (const bad of [
+    { ...good, NSIncludesSubdomains: true },
+    { ...good, NSPinnedCAIdentities: ids(PIN_A, PIN_B, PIN_C) },
+    { ...good, NSPinnedLeafIdentities: undefined },
+  ]) {
+    assert.equal(plugin.iosTransportSecurityProblems(plist(bad), pinning).length, 1);
+  }
+  assert.deepEqual(plugin.iosTransportSecurityProblems({}, pinning), ['NSAppTransportSecurity is missing']);
 });
