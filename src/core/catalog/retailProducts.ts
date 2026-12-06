@@ -2,9 +2,8 @@ import {
   retailProductResponseListSchema,
   retailProductResponseSchema,
   retailProductSchema,
-  RetailProductRequest,
-  RetailProductResponse,
 } from '@taskflow/schemas';
+import { RetailProductRequest, RetailProductResponse } from '../../types/api';
 import { apiClient, RequestOptions } from '../../api/client';
 import { parseContract, parseRequest } from '../../api/contracts';
 

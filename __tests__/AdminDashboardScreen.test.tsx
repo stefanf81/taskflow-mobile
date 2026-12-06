@@ -14,6 +14,8 @@ let mockTimeZone: string | null;
 let mockAppointmentsData: any;
 let mockUpdateMutate: jest.Mock;
 let mockDeleteMutate: jest.Mock;
+let mockApproveOne: jest.Mock;
+const mockRefresh = jest.fn();
 let mockHookArgs: any[] | null;
 
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => mockIsFocused }));
@@ -36,6 +38,7 @@ jest.mock('../src/core/appointments/useAppointments', () => ({
   },
   useUpdateAppointmentStatus: () => ({ mutateAsync: mockUpdateMutate }),
   useDeleteAppointment: () => ({ mutateAsync: mockDeleteMutate }),
+  useBatchApproveAppointment: () => ({ approveOne: mockApproveOne, refresh: mockRefresh }),
 }));
 
 const mockLogout = jest.fn();
@@ -44,6 +47,7 @@ jest.mock('../src/core/auth/useAuthStore', () => ({
 }));
 
 import { AdminDashboardScreen } from '../src/features/admin/AdminDashboardScreen';
+import { SessionExpiredError } from '../src/utils/session';
 
 const defaultStats = {
   total: 1, pending: 1, approved: 0, denied: 0, overdue: 0, progress: 0, approvedRevenue: 0,
@@ -80,6 +84,7 @@ describe('AdminDashboardScreen', () => {
     mockAppointmentsData = buildData();
     mockUpdateMutate = jest.fn().mockResolvedValue(undefined);
     mockDeleteMutate = jest.fn().mockResolvedValue(undefined);
+    mockApproveOne = jest.fn().mockResolvedValue(undefined);
     mockRefetch.mockResolvedValue({ isSuccess: true });
     mockHookArgs = null;
   });
@@ -630,5 +635,214 @@ describe('AdminDashboardScreen', () => {
     await rerender(<AdminDashboardScreen />);
     await fireEvent.press(screen.getByText('Back to first page'));
     expect(mockHookArgs?.[2]).toBe(0);
+  });
+
+  // ============ BULK APPROVE (web: admin-appointments-tab.spec.ts "bulk approve") ============
+  describe('bulk approve', () => {
+    const threePending = () =>
+      buildData({
+        page: {
+          content: [
+            { ...defaultAppointment, id: 11, publicId: 'TF-0011', customerName: 'Carol' },
+            { ...defaultAppointment, id: 12, publicId: 'TF-0012', customerName: 'Dave' },
+            { ...defaultAppointment, id: 13, publicId: 'TF-0013', customerName: 'Erin' },
+            { ...defaultAppointment, id: 14, publicId: 'TF-0014', customerName: 'Frank', status: 'APPROVED' },
+          ],
+          page: { number: 0, size: 10, totalElements: 4, totalPages: 1 },
+        },
+      });
+    const boxes = () => screen.queryAllByLabelText(/^Select booking of /);
+    const selectAll = () => screen.getByText(/^Select all \d+ pending on this page$/);
+    const selectAllBox = () => screen.getByLabelText(/^Select all \d+ pending on this page$/);
+    const bar = () => screen.getByText(/^\d+ selected$/).props.children.join('');
+    const approveButton = () =>
+      screen.queryByLabelText('Approve selected') ?? screen.getByLabelText('Approving…');
+
+    beforeEach(() => {
+      mockAppointmentsData = threePending();
+    });
+
+    it('lets only pending bookings be ticked, and counts them', async () => {
+      await render(<AdminDashboardScreen />);
+      // Three pending rows have a box; the approved one has none.
+      expect(boxes().map((box) => box.props.accessibilityLabel)).toEqual([
+        'Select booking of Carol',
+        'Select booking of Dave',
+        'Select booking of Erin',
+      ]);
+      expect(boxes().every((box) => box.props.accessibilityRole === 'checkbox')).toBe(true);
+      expect(selectAll().props.children.join('')).toBe('Select all 3 pending on this page');
+      expect(selectAllBox().props.accessibilityLabel).toBe('Select all 3 pending on this page');
+      expect(selectAllBox().props.accessibilityRole).toBe('checkbox');
+      expect(bar()).toBe('0 selected');
+      expect(approveButton().props.accessibilityState.disabled).toBe(true);
+
+      await fireEvent.press(boxes()[0]!);
+      expect(bar()).toBe('1 selected');
+      expect(boxes()[0]!.props.accessibilityState).toEqual({ checked: true, disabled: false });
+      expect(selectAllBox().props.accessibilityState.checked).toBe('mixed');
+      expect(approveButton().props.accessibilityState.disabled).toBe(false);
+
+      await fireEvent.press(boxes()[0]!);
+      expect(bar()).toBe('0 selected');
+    });
+
+    it('shows no bulk bar when the page has no pending bookings', async () => {
+      mockAppointmentsData = buildData({
+        page: {
+          content: [{ ...defaultAppointment, status: 'APPROVED' }],
+          page: { number: 0, size: 10, totalElements: 1, totalPages: 1 },
+        },
+      });
+      await render(<AdminDashboardScreen />);
+      expect(screen.queryByLabelText('Approve selected')).toBeNull();
+      expect(boxes()).toHaveLength(0);
+    });
+
+    it('selects and clears every pending booking on the page at once', async () => {
+      await render(<AdminDashboardScreen />);
+      await fireEvent.press(selectAll());
+      expect(bar()).toBe('3 selected');
+      expect(selectAllBox().props.accessibilityState.checked).toBe(true);
+
+      await fireEvent.press(selectAll());
+      expect(bar()).toBe('0 selected');
+      expect(selectAllBox().props.accessibilityState.checked).toBe(false);
+    });
+
+    it('approves the ticked bookings one request each and reports the count', async () => {
+      let finish!: () => void;
+      const gate = new Promise<void>((resolve) => { finish = resolve; });
+      mockApproveOne.mockImplementation(() => gate);
+      await render(<AdminDashboardScreen />);
+      await fireEvent.press(selectAll());
+
+      // Not awaited: fireEvent awaits the handler, which waits for the whole batch.
+      void fireEvent.press(approveButton());
+      await waitFor(() => expect(mockApproveOne).toHaveBeenCalledTimes(3));
+      expect(mockApproveOne.mock.calls.map(([id]) => id).sort()).toEqual([11, 12, 13]);
+      expect(approveButton().props.accessibilityLabel).toBe('Approving…');
+      expect(approveButton().props.accessibilityState.disabled).toBe(true);
+      // Every box is locked while the batch runs.
+      expect(boxes().every((box) => box.props.accessibilityState.disabled)).toBe(true);
+      expect(selectAllBox().props.accessibilityState.disabled).toBe(true);
+      expect(mockRefresh).not.toHaveBeenCalled();
+
+      await act(async () => { finish(); });
+      await waitFor(() => {
+        expect(
+          screen.getByText('3 appointments APPROVED! Client notification emails queued.'),
+        ).toBeTruthy();
+      });
+      expect(mockRefresh).toHaveBeenCalledTimes(1);
+      expect(approveButton().props.accessibilityLabel).toBe('Approve selected');
+      expect(bar()).toBe('0 selected');
+      // The single-approve mutation is not used by the batch.
+      expect(mockUpdateMutate).not.toHaveBeenCalled();
+    });
+
+    it('says "1 appointment" for a single approval', async () => {
+      await render(<AdminDashboardScreen />);
+      await fireEvent.press(boxes()[1]!);
+      await fireEvent.press(approveButton());
+      expect(mockApproveOne).toHaveBeenCalledWith(12);
+      await waitFor(() => {
+        expect(
+          screen.getByText('1 appointment APPROVED! Client notification emails queued.'),
+        ).toBeTruthy();
+      });
+    });
+
+    it('goes on after one failure and says how many were approved', async () => {
+      mockApproveOne.mockImplementation((id: number) =>
+        id === 12
+          ? Promise.reject({ response: { status: 409, data: { message: 'Slot already taken' } } })
+          : Promise.resolve(undefined),
+      );
+      await render(<AdminDashboardScreen />);
+      await fireEvent.press(selectAll());
+      await fireEvent.press(approveButton());
+
+      await waitFor(() => {
+        expect(
+          screen.getByText('Approved 2 of 3; 1 could not be approved. Slot already taken'),
+        ).toBeTruthy();
+      });
+      expect(mockApproveOne).toHaveBeenCalledTimes(3);
+      expect(screen.queryByText(/APPROVED! Client notification/)).toBeNull();
+      expect(bar()).toBe('0 selected');
+      expect(mockRefresh).toHaveBeenCalledTimes(1);
+    });
+
+    it('says none could be approved, with the reason, when every approval fails', async () => {
+      mockApproveOne.mockRejectedValue({ response: { status: 409, data: { message: 'Slot already taken' } } });
+      await render(<AdminDashboardScreen />);
+      await fireEvent.press(selectAll());
+      await fireEvent.press(approveButton());
+      await waitFor(() => {
+        expect(
+          screen.getByText('None of the 3 selected appointments could be approved. Slot already taken'),
+        ).toBeTruthy();
+      });
+    });
+
+    it('falls back to "Please try again." when the failure carries no reason', async () => {
+      mockApproveOne.mockRejectedValueOnce(undefined);
+      await render(<AdminDashboardScreen />);
+      await fireEvent.press(boxes()[0]!);
+      await fireEvent.press(approveButton());
+      await waitFor(() => {
+        expect(
+          screen.getByText('None of the 1 selected appointments could be approved. Please try again.'),
+        ).toBeTruthy();
+      });
+    });
+
+    it('leaves an expired session to the sign-out flow instead of a failure banner', async () => {
+      mockApproveOne
+        .mockRejectedValueOnce({ response: { status: 401 } })
+        .mockRejectedValueOnce(new SessionExpiredError());
+      await render(<AdminDashboardScreen />);
+      await fireEvent.press(boxes()[0]!);
+      await fireEvent.press(approveButton());
+      await waitFor(() => expect(bar()).toBe('0 selected'));
+      await fireEvent.press(boxes()[0]!);
+      await fireEvent.press(approveButton());
+      await waitFor(() => expect(bar()).toBe('0 selected'));
+      expect(mockApproveOne).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText(/could not be approved|could be approved/)).toBeNull();
+    });
+
+    it("disables a row's box while that row has its own action in flight, and skips it", async () => {
+      let finish!: () => void;
+      mockUpdateMutate.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+      await render(<AdminDashboardScreen />);
+      await fireEvent.press(boxes()[0]!);
+      await fireEvent.press(screen.getAllByLabelText('Approve')[0]!);
+      expect(boxes()[0]!.props.accessibilityState.disabled).toBe(true);
+      expect(boxes()[1]!.props.accessibilityState.disabled).toBe(false);
+
+      // Booking 11 is ticked but busy: the batch sends only the others.
+      await fireEvent.press(boxes()[1]!);
+      await fireEvent.press(approveButton());
+      expect(mockApproveOne.mock.calls.map(([id]) => id)).toEqual([12]);
+      await act(async () => { finish(); });
+    });
+
+    it('forgets a ticked booking that is no longer pending after a refresh', async () => {
+      const { rerender } = await render(<AdminDashboardScreen />);
+      await fireEvent.press(boxes()[0]!);
+      expect(bar()).toBe('1 selected');
+
+      const refreshed = threePending();
+      refreshed.page.content = refreshed.page.content.map((a: any) =>
+        a.id === 11 ? { ...a, status: 'DENIED' } : a,
+      );
+      mockAppointmentsData = refreshed;
+      await rerender(<AdminDashboardScreen />);
+
+      expect(bar()).toBe('0 selected');
+      expect(approveButton().props.accessibilityState.disabled).toBe(true);
+    });
   });
 });

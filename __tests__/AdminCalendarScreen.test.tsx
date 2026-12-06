@@ -22,6 +22,7 @@ jest.mock('../src/core/appointments/useAppointments', () => ({
   },
   useUpdateAppointmentStatus: () => ({ mutateAsync: mockUpdate }),
   useDeleteAppointment: () => ({ mutateAsync: mockDelete }),
+  useBatchApproveAppointment: () => ({ approveOne: jest.fn(), refresh: jest.fn() }),
 }));
 
 import { AdminCalendarScreen } from '../src/features/admin/AdminCalendarScreen';

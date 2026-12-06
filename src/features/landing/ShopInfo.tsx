@@ -9,7 +9,6 @@ import { useShopInfo } from '../../core/shop/useShopInfo';
 // Shop details under the grooming menu: the opening hours (from the shop info), retail products
 // and the client ratings.
 
-/** Weekly opening hours (hand-written for now; meant to come from the backend's shop info). */
 /** The week's hours from the barbers' schedules (server defaults until the shop info loads). */
 export const OperatingHours: React.FC = () => {
   const { rules } = useShopInfo();

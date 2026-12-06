@@ -1,7 +1,7 @@
 import { apiClient, RequestOptions } from '../../api/client';
-import { ServiceItem } from '../../types/api';
+import { ServiceItem, ServiceItemRequest } from '../../types/api';
 import { parseContract, parseRequest } from '../../api/contracts';
-import { serviceItemResponseListSchema, serviceItemResponseSchema, serviceItemSchema, ServiceItemRequest } from '@taskflow/schemas';
+import { serviceItemResponseListSchema, serviceItemResponseSchema, serviceItemSchema } from '@taskflow/schemas';
 
 export const catalogApi = {
   createService: async (request: ServiceItemRequest): Promise<ServiceItem> => {

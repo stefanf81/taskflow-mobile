@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { RetailProductRequest } from '@taskflow/schemas';
+import { RetailProductRequest } from '../../types/api';
 import { queryKeys } from '../../query/queryKeys';
 import { retailProductsApi } from './retailProducts';
 

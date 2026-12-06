@@ -1,18 +1,16 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
-import {
-  DEFAULT_TIME_SLOTS,
-  formatTime12Hour,
-  openSlotsOn,
-  parseLocalDate,
-  rescheduleDates,
-  type ShopRules,
-  type WallClock,
-} from '@taskflow/domain';
+import { openSlotsOn, rescheduleDates, type ShopRules } from '@taskflow/domain';
 import { Button } from '../../components/common/Button';
 import { useRescheduleAvailability } from './useAppointments';
 import { colors } from '../../theme/colors';
 import { getApiErrorMessage } from '../../utils/errors';
+import {
+  DEFAULT_TIME_SLOTS,
+  formatTime12Hour,
+  parseLocalDate,
+  type WallClock,
+} from '../../utils/time-utils';
 
 export interface RescheduleSelection {
   bookingDate: string;

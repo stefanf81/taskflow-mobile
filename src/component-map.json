@@ -57,7 +57,15 @@
         "src/core/appointments/useAppointments.ts"
       ],
       "webSummary": "frontend/src/app/features/booking/summary/booking-summary.ts",
-      "notes": "The web wizard also has a sticky reservation summary (BookingSummary) beside the steps from lg, only free slots grouped by part of the day, a \"Check the next day\" action for a full day, and a date carousel that pages through the booking window."
+      "notes": "The web wizard also has a sticky reservation summary (BookingSummary) beside the steps from lg, only free slots grouped by part of the day, a \"Check the next day\" action for a full day, and a date carousel that pages through the booking window.",
+      "api": {
+        "web": "frontend/src/app/core/api/appointments-api.ts",
+        "mobile": "src/core/appointments/appointments.ts"
+      },
+      "idempotencyKey": {
+        "web": "frontend/src/app/features/booking/booking.store.ts",
+        "mobile": "src/features/booking/idempotency.ts"
+      }
     },
     {
       "feature": "Customer Portal & History",
@@ -76,7 +84,12 @@
         "web": "frontend/src/app/core/download.ts",
         "mobile": "src/core/calendar/shareCalendarFile.ts"
       },
-      "rescheduleRules": "shared/domain/src/reschedule.ts"
+      "rescheduleRules": "shared/domain/src/reschedule.ts",
+      "api": {
+        "web": "frontend/src/app/core/customer/customer.store.ts",
+        "mobile": "src/features/customer/customer.ts",
+        "notes": "Web calls the customer endpoints from its store; mobile keeps them in an API module."
+      }
     },
     {
       "feature": "Admin Dashboard & Management",
@@ -106,7 +119,8 @@
         "mobile": "src/core/appointments/useAppointments.ts"
       },
       "rangeRules": "shared/domain/src/calendar.ts",
-      "notes": "Web draws a column per barber (day) or per day (week); a phone has no room for columns, so mobile lists the bookings per day with the barber as a filter (features/admin/calendarAgenda.ts). The data is GET /api/v1/appointments with from/to, all pages. Approve/decline/cancel: features/admin/useBookingActions.ts (mobile) and features/admin/appointment-actions.ts (web)."
+      "notes": "Web draws a column per barber (day) or per day (week); a phone has no room for columns, so mobile lists the bookings per day with the barber as a filter (features/admin/calendarAgenda.ts). The data is GET /api/v1/appointments with from/to, all pages. Approve/decline/cancel: features/admin/useBookingActions.ts (mobile) and features/admin/appointment-actions.ts (web).",
+      "mobileAgenda": "src/features/admin/calendarAgenda.ts"
     },
     {
       "feature": "Admin Service Catalog Management",
@@ -117,7 +131,11 @@
         "web": "frontend/src/app/core/catalog/service-catalog.store.ts",
         "mobile": "src/core/catalog/useCatalog.ts"
       },
-      "notes": "The retired list and Restore live in features/admin/retired-services.store.ts (web) and the useRetiredServices/useRestoreService hooks (mobile)."
+      "notes": "The retired list and Restore live in features/admin/retired-services.store.ts (web) and the useRetiredServices/useRestoreService hooks (mobile).",
+      "api": {
+        "web": "frontend/src/app/core/api/catalog-api.ts",
+        "mobile": "src/core/catalog/catalog.ts"
+      }
     },
     {
       "feature": "Admin Staff Schedules & Time Off",
@@ -139,6 +157,10 @@
       "referenceDataRefresh": {
         "web": "frontend/src/app/core/reference-data-events.ts",
         "mobile": "src/core/barbers/useBarbers.ts"
+      },
+      "api": {
+        "web": "frontend/src/app/core/api/barbers-api.ts",
+        "mobile": "src/core/barbers/barbers.ts"
       }
     },
     {
@@ -149,6 +171,10 @@
       "storeHook": {
         "web": "frontend/src/app/features/admin/notification.store.ts",
         "mobile": "src/features/admin/useNotifications.ts"
+      },
+      "api": {
+        "web": "frontend/src/app/core/api/notifications-api.ts",
+        "mobile": "src/features/admin/notifications.ts"
       }
     },
     {
@@ -165,6 +191,10 @@
       "reschedulePicker": {
         "web": "frontend/src/app/core/ui/reschedule-picker.ts",
         "mobile": "src/core/appointments/ReschedulePicker.tsx"
+      },
+      "api": {
+        "web": "frontend/src/app/core/api/reviews-api.ts",
+        "mobile": "src/features/landing/reviews.ts"
       }
     },
     {
@@ -176,6 +206,16 @@
       "storeHook": {
         "web": "frontend/src/app/core/auth/auth.state.ts",
         "mobile": "src/core/auth/useAuthStore.ts"
+      },
+      "api": {
+        "web": "frontend/src/app/core/api/auth-api.ts",
+        "mobile": "src/core/auth/auth.ts"
+      },
+      "sessionNotice": {
+        "web": "frontend/src/app/features/landing/auth-modal/auth-modal.ts",
+        "webState": "frontend/src/app/core/auth/auth.state.ts",
+        "mobile": "src/components/common/SessionNoticeBanner.tsx",
+        "notes": "Web shows the \"session expired\" notice inside the sign-in modal; mobile shows it as an app-wide banner that survives the navigation reset after logout."
       }
     },
     {
@@ -290,7 +330,7 @@
       "notes": "Web: route /customer/book hosts the same booking wizard, pre-filled from the session (BookingStore.prefillFromSession). Mobile: the customer tab navigator's booking tab."
     },
     {
-      "feature": "Admin Appointment List (filter, search, approve/deny/delete)",
+      "feature": "Admin Appointment List (filter, search, approve/deny/delete, bulk approve)",
       "webComponent": "frontend/src/app/features/admin/admin-appointments-tab.ts",
       "webTemplate": "frontend/src/app/features/admin/admin-appointments-tab.html",
       "mobileComponent": "src/features/admin/AdminDashboardScreen.tsx",
@@ -298,7 +338,11 @@
         "web": "frontend/src/app/features/admin/appointment.store.ts",
         "mobile": "src/core/appointments/useAppointments.ts"
       },
-      "notes": "Mobile renders the list on the dashboard screen itself."
+      "notes": "Mobile renders the list on the dashboard screen itself. Bulk approve: web's selection and approveSelected (admin-appointments-tab) live in AdminDashboardScreen; AppointmentActions.approveMany (4 at a time, a lock per booking, one reload at the end) is useBookingActions().approveMany, through useBatchApproveAppointment. Mobile writes each approval into the cache as it is answered, as its single approve does, so an approved row never shows PENDING with its buttons unlocked; web shows the new status at the reload. One tickbox per row instead of web's desktop and phone pair.",
+      "bookingActions": {
+        "web": "frontend/src/app/features/admin/appointment-actions.ts",
+        "mobile": "src/features/admin/useBookingActions.ts"
+      }
     },
     {
       "feature": "Shared UI building blocks",
@@ -323,7 +367,27 @@
         "frontend/src/app/core/ui/segmented-control.ts",
         "frontend/src/app/core/ui/page-header.ts",
         "frontend/src/app/core/ui/icon.ts"
-      ]
+      ],
+      "apiErrorMessage": {
+        "web": "frontend/src/app/core/api/extract-api-error.ts",
+        "mobile": "src/utils/errors.ts"
+      }
+    },
+    {
+      "feature": "Service Catalog tab",
+      "description": "The treatment menu with search and categories; Book opens the wizard with that service preselected.",
+      "webComponent": "frontend/src/app/features/booking/steps/service-step.ts",
+      "webTemplate": "frontend/src/app/features/booking/steps/service-step.html",
+      "mobileComponent": "src/features/landing/CatalogScreen.tsx",
+      "mobileNavigators": [
+        "src/navigation/GuestTabNavigator.tsx",
+        "src/navigation/CustomerTabNavigator.tsx"
+      ],
+      "filterRule": {
+        "web": "frontend/src/app/features/booking/booking.store.ts",
+        "mobile": "src/features/booking/bookingWizard.ts"
+      },
+      "notes": "Web has no catalog page: the menu is step 1 of the booking wizard on the one-page landing. A phone app has no single long page, so mobile also offers the menu as its own tab (platform-driven). Search and categories filter like the wizard step."
     }
   ],
   "platformContracts": {
@@ -333,6 +397,76 @@
     "webThemeGenerated": "frontend/src/theme/tokens.generated.css",
     "mobileThemeColors": "src/theme/colors.ts",
     "webTimeUtils": "frontend/src/app/core/time-utils.ts",
-    "mobileTimeUtils": "src/utils/time-utils.ts"
-  }
+    "mobileTimeUtils": "src/utils/time-utils.ts",
+    "webRequestValidation": "frontend/src/app/core/api/request-validation.ts",
+    "mobileRequestValidation": "src/api/contracts.ts",
+    "mobilePublicEndpoints": "src/api/publicEndpoints.ts",
+    "publicEndpointsNotes": "Mobile's allowlist of public calls mirrors the backend's permitAll rules (SecurityConfig upstream) and is tested against api/openapi.json; web needs none, its session is a cookie."
+  },
+  "mobileOnly": [
+    {
+      "path": "src/components/common/Card.tsx",
+      "reason": "Web styles a card with the `card` CSS class, not a component."
+    },
+    {
+      "path": "src/components/common/Input.tsx",
+      "reason": "Web uses native inputs with the `form-control` class."
+    },
+    {
+      "path": "src/components/common/Modal.tsx",
+      "reason": "Each web dialog (auth modal, receipt) renders its own overlay."
+    },
+    {
+      "path": "src/components/common/LoadingIndicator.tsx",
+      "reason": "Web shows skeleton rows or inline status text while loading."
+    },
+    {
+      "path": "src/components/common/ErrorState.tsx",
+      "reason": "Web shows an alert with a Retry button in place."
+    },
+    {
+      "path": "src/components/common/ErrorBoundary.tsx",
+      "reason": "React render errors; Angular reports them through its ErrorHandler (the telemetry service)."
+    },
+    {
+      "path": "src/core/startup.ts",
+      "reason": "Launch prefetch of the saved session and the shop info; web prerenders and hydrates instead."
+    },
+    {
+      "path": "src/features/booking/wizardStyles.ts",
+      "reason": "StyleSheet shared by the wizard steps; web uses Tailwind classes."
+    },
+    {
+      "path": "src/features/landing/publicId.ts",
+      "reason": "Re-exports normalizePublicId from @taskflow/domain with the input placeholder."
+    },
+    {
+      "path": "src/navigation/RootNavigator.tsx",
+      "reason": "Native stack and tabs replace the web router (app.routes.ts)."
+    },
+    {
+      "path": "src/navigation/GuestTabNavigator.tsx",
+      "reason": "Tab bar for guests."
+    },
+    {
+      "path": "src/navigation/CustomerTabNavigator.tsx",
+      "reason": "Tab bar for signed-in customers."
+    },
+    {
+      "path": "src/navigation/AdminTabNavigator.tsx",
+      "reason": "Tab bar for the owner; web uses the /admin sidebar."
+    },
+    {
+      "path": "src/query/queryClient.ts",
+      "reason": "TanStack Query client; web stores use signals and httpResource."
+    },
+    {
+      "path": "src/query/queryKeys.ts",
+      "reason": "TanStack Query keys and the invalidation helpers."
+    },
+    {
+      "path": "src/utils/session.ts",
+      "reason": "Bearer-token expiry helpers; the web session is an HttpOnly cookie."
+    }
+  ]
 }

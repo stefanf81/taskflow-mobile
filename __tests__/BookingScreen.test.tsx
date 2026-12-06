@@ -278,7 +278,7 @@ describe('BookingScreen', () => {
   it('shows barber list on step 2', async () => {
     const { getByText } = await render(<BookingScreen />);
     await fireEvent.press(getByText('Continue to Stylist'));
-    expect(getByText('No Preference (First Available)')).toBeTruthy();
+    expect(getByText(NO_PREFERENCE_BARBER)).toBeTruthy();
     expect(getByText('Alex the Barber')).toBeTruthy();
   });
 
@@ -459,7 +459,7 @@ describe('BookingScreen', () => {
             customerEmail: 'john@example.com',
             customerPhone: '+15551234567',
             serviceType: 'Classic Haircut',
-            barberName: 'No Preference (First Available)',
+            barberName: NO_PREFERENCE_BARBER,
           }),
           idempotencyKey: expect.any(String),
         }),

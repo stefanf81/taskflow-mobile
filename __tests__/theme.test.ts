@@ -4,44 +4,32 @@ import { palette } from '@taskflow/theme';
 import { colors, semantic, withAlpha } from '../src/theme/colors';
 
 describe('theme/colors', () => {
+  // The values are upstream's (shared/theme/tokens.json): this suite checks how the app uses them,
+  // never the values themselves, so a token change synced from upstream does not break it.
+  const HEX = /^#[0-9a-f]{6}$/i;
+  const RGBA = /^rgba\(\d{1,3}, \d{1,3}, \d{1,3}, (0|1|0?\.\d+)\)$/;
+
   it('renders with the tokens the web app uses (shared/theme/tokens.json)', () => {
     expect(colors).toBe(palette);
     expect(semantic.accent).toBe(colors.gold.main);
     expect(semantic['fg-muted']).toBe(colors.text.secondary);
-    expect(withAlpha(colors.status.approved, 0.12)).toBe('rgba(52, 211, 153, 0.12)');
   });
 
-  it('has obsidian color keys', () => {
-    expect(colors.obsidian).toBeDefined();
-    expect(colors.obsidian.bg).toBe('#090d16');
-    expect(colors.obsidian.card).toBe('#09090b');
-    expect(colors.obsidian.surface).toBe('#18181b');
-    expect(colors.obsidian.border).toBe('#27272a');
-    expect(colors.obsidian.muted).toBe('#1f1f22');
-    expect(colors.obsidian.inputBg).toBe('#000000');
+  it('makes a translucent tint of an opaque token', () => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(colors.status.approved.slice(i, i + 2), 16));
+    expect(withAlpha(colors.status.approved, 0.12)).toBe(`rgba(${r}, ${g}, ${b}, 0.12)`);
   });
 
-  it('has gold color keys', () => {
-    expect(colors.gold.main).toBe('#c5a059');
-    expect(colors.gold.bright).toBe('#d4af37');
-    expect(colors.gold.light).toBe('#e5c185');
-    expect(colors.gold.dark).toBe('#8e7a5c');
-    expect(colors.gold.dim).toBe('rgba(197, 160, 89, 0.15)');
-    expect(colors.gold.border).toBe('rgba(197, 160, 89, 0.3)');
-  });
-
-  it('has text color keys', () => {
-    expect(colors.text.primary).toBe('#f4f4f5');
-    expect(colors.text.secondary).toBe('#a1a1aa');
-    expect(colors.text.muted).toBe('#8a8a93'); // same as web (zinc-500 override)
-    expect(colors.text.dark).toBe('#090d16');
-  });
-
-  it('has status color keys', () => {
-    expect(colors.status.pending).toBe('#fbbf24');
-    expect(colors.status.approved).toBe('#34d399');
-    expect(colors.status.denied).toBe('#f87171');
-    expect(colors.status.info).toBe('#3B82F6');
+  // Every token the app reads exists and is a colour React Native can draw.
+  it.each([
+    ['obsidian', ['bg', 'card', 'surface', 'border', 'muted', 'inputBg', 'dark'], HEX],
+    ['gold', ['main', 'bright', 'light', 'dark'], HEX],
+    ['gold', ['dim', 'border'], RGBA],
+    ['text', ['primary', 'secondary', 'muted', 'dark'], HEX],
+    ['status', ['pending', 'approved', 'denied', 'info'], HEX],
+  ] as const)('has %s colours %j', (group, keys, format) => {
+    const tokens = colors[group] as Record<string, string>;
+    for (const key of keys) expect(tokens[key]).toMatch(format);
   });
 
   describe('WCAG AA contrast', () => {
