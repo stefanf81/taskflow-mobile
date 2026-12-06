@@ -166,7 +166,7 @@ export const CustomerPortalScreen: React.FC = () => {
           <View style={styles.successBanner}>
             <Ionicons name="checkmark-circle-outline" size={18} color={colors.status.approved} />
             <Text style={styles.successText}>{successMessage}</Text>
-            <TouchableOpacity onPress={dismissSuccess}>
+            <TouchableOpacity onPress={dismissSuccess} accessibilityRole="button" accessibilityLabel="Dismiss">
               <Text style={styles.dismissBtn}>×</Text>
             </TouchableOpacity>
           </View>

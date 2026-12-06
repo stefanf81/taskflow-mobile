@@ -107,6 +107,9 @@ export const PublicReviewModal: React.FC<PublicReviewModalProps> = ({
               disabled={reviewMutation.isPending}
               onPress={() => setRating(star)}
               style={styles.starTouch}
+              accessibilityRole="radio"
+              accessibilityLabel={`${star} star${star > 1 ? 's' : ''}`}
+              accessibilityState={{ checked: star === rating, disabled: reviewMutation.isPending }}
             >
               <Ionicons
                 name={star <= rating ? 'star' : 'star-outline'}

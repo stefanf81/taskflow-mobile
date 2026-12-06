@@ -480,7 +480,7 @@ describe('AdminDashboardScreen', () => {
       expect(screen.getByText(/Appointment APPROVED/i)).toBeTruthy();
     });
     // Find the dismiss button (×) and press it
-    const dismissBtn = screen.getByText('×');
+    const dismissBtn = screen.getByRole('button', { name: 'Dismiss' });
     await fireEvent.press(dismissBtn);
     expect(screen.queryByText(/Appointment APPROVED/i)).toBeNull();
   });

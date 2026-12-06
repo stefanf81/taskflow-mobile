@@ -142,4 +142,20 @@ describe('PublicRescheduleModal', () => {
 
     expect(screen.queryByDisplayValue('stale@example.com')).toBeNull();
   });
+
+  it('sends one move for a quick double tap and allows a retry once it settles', async () => {
+    mockAvailability = { data: [], isLoading: false, isError: false, refetch: jest.fn() };
+    await openPicker();
+    await fireEvent.press(screen.getByText('2:00 PM'));
+
+    await fireEvent.press(screen.getByText('Save new time'));
+    await fireEvent.press(screen.getByText('Save new time'));
+    expect(mockMutate).toHaveBeenCalledTimes(1);
+
+    const [, options] = mockMutate.mock.calls[0];
+    options.onError({ response: { status: 409 } });
+    options.onSettled();
+    await fireEvent.press(screen.getByText('Save new time'));
+    expect(mockMutate).toHaveBeenCalledTimes(2);
+  });
 });

@@ -32,6 +32,8 @@ export const TimeSlotPicker: React.FC<TimeSlotPickerProps> = ({
             testID={`booking-slot-${isDisabled ? 'unavailable' : 'available'}-${slot}`}
             disabled={isDisabled}
             onPress={() => onSelectSlot(slot)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: isSelected, disabled: isDisabled }}
             style={[
               styles.slot,
               isSelected && styles.selectedSlot,

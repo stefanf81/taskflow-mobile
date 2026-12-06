@@ -86,6 +86,14 @@ describe('AdminCatalogScreen', () => {
     expect(getByText('$40.00')).toBeTruthy();
   });
 
+  it('formats prices with the shared formatter, thousands separator included', async () => {
+    mockServices = [
+      { id: 3, name: 'Wedding Package', price: 1500, durationMinutes: 120, category: 'combo', description: 'All day' },
+    ];
+    const { getByText } = await render(<AdminCatalogScreen />);
+    expect(getByText('$1,500.00')).toBeTruthy();
+  });
+
   it('renders SERVICE CATALOG badge', async () => {
     const { getByText } = await render(<AdminCatalogScreen />);
     expect(getByText('SERVICE CATALOG')).toBeTruthy();

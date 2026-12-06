@@ -84,7 +84,12 @@ export function useBookingWizard() {
     isError: catalogError,
     refetch: refetchCatalog,
   } = useCatalog();
-  const { data: apiBarbers = [] } = usePublicBarbers();
+  const {
+    data: apiBarbers = [],
+    isLoading: rosterLoading,
+    isError: rosterError,
+    refetch: refetchRoster,
+  } = usePublicBarbers();
   const createMutation = useCreateAppointment();
 
   // Wall clock for slot filtering. Ticks every minute and when the app returns
@@ -423,6 +428,12 @@ export function useBookingWizard() {
 
     // Step 2: stylist
     barberNames,
+    rosterLoading,
+    // As for the catalog: only an empty roster is an error. "No Preference" still works.
+    rosterFailed: rosterError && apiBarbers.length === 0,
+    retryRoster: () => {
+      refetchRoster();
+    },
     selectedBarber,
     setSelectedBarber,
 

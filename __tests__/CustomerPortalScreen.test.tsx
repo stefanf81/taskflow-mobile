@@ -454,7 +454,7 @@ describe('CustomerPortalScreen', () => {
     await waitFor(() => {
       expect(screen.getByText('Appointment cancelled successfully.')).toBeTruthy();
     });
-    const dismissBtn = screen.getByText('×');
+    const dismissBtn = screen.getByRole('button', { name: 'Dismiss' });
     await fireEvent.press(dismissBtn);
     expect(screen.queryByText('Appointment cancelled successfully.')).toBeNull();
     alertSpy.mockRestore();

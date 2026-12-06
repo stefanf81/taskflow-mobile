@@ -81,8 +81,15 @@ jest.mock('../src/core/shop/useShopInfo', () => ({
   }),
 }));
 
+let mockRosterStatus = { isLoading: false, isError: false };
+const mockRefetchRoster = jest.fn();
 jest.mock('../src/core/barbers/useBarbers', () => ({
-  usePublicBarbers: () => ({ data: [{ id: 1, name: 'Alex the Barber' }] }),
+  usePublicBarbers: () => ({
+    data: mockRosterStatus.isLoading || mockRosterStatus.isError ? undefined : [{ id: 1, name: 'Alex the Barber' }],
+    isLoading: mockRosterStatus.isLoading,
+    isError: mockRosterStatus.isError,
+    refetch: mockRefetchRoster,
+  }),
 }));
 
 const mockRefetchBusySlots = jest.fn();
@@ -146,6 +153,7 @@ describe('BookingScreen', () => {
     mockShopTimeZone = null;
     mockCatalogData = null;
     mockCatalogStatus = { isLoading: false, isError: false };
+    mockRosterStatus = { isLoading: false, isError: false };
     mockRouteNames = ['Home', 'Booking', 'Catalog', 'Lookbook'];
     mockReceiptProps = null;
     // Call methods on the EXISTING mockMutateAsync reference (created by
@@ -596,6 +604,7 @@ describe('BookingScreen wizard behaviour', () => {
     mockBusySlotsLoading = false;
     mockCatalogData = null;
     mockCatalogStatus = { isLoading: false, isError: false };
+    mockRosterStatus = { isLoading: false, isError: false };
     mockRouteNames = ['Home', 'Booking', 'Catalog', 'Lookbook'];
     mockReceiptProps = null;
     mockMutateAsync.mockResolvedValue({
@@ -681,6 +690,40 @@ describe('BookingScreen wizard behaviour', () => {
     expect(mockRefetchCatalog).toHaveBeenCalledTimes(1);
   });
 
+  it('says the barbers could not load, with a retry, and still lets the customer go on with No Preference', async () => {
+    mockRosterStatus = { isLoading: false, isError: true };
+    const { getByText, getByRole, getAllByText } = await render(<BookingScreen />);
+    await fireEvent.press(getByText('Continue to Stylist'));
+
+    expect(
+      getByText('Could not load the barber directory. You can still choose "No Preference".'),
+    ).toBeTruthy();
+    await fireEvent.press(getByText('Retry'));
+    expect(mockRefetchRoster).toHaveBeenCalledTimes(1);
+
+    expect(getByRole('button', { name: /No Preference \(First Available\)/, selected: true })).toBeTruthy();
+    await fireEvent.press(getByText('Continue'));
+    expect(getAllByText('3. Pick Date & Available Slot').length).toBe(2);
+  });
+
+  it('says the barbers are loading on step 2 instead of showing only No Preference', async () => {
+    mockRosterStatus = { isLoading: true, isError: false };
+    const { getByText, queryByText } = await render(<BookingScreen />);
+    await fireEvent.press(getByText('Continue to Stylist'));
+
+    expect(getByText('Loading stylists… You can still choose "No Preference".')).toBeTruthy();
+    expect(queryByText(/Could not load the barber directory/)).toBeNull();
+  });
+
+  it('marks the chosen barber as selected for screen readers', async () => {
+    const { getByText, getByRole } = await render(<BookingScreen />);
+    await fireEvent.press(getByText('Continue to Stylist'));
+    await fireEvent.press(getByText('Alex the Barber'));
+
+    expect(getByRole('button', { name: /Alex the Barber/, selected: true })).toBeTruthy();
+    expect(getByRole('button', { name: /No Preference/, selected: false })).toBeTruthy();
+  });
+
   it('says so when no treatment matches the search', async () => {
     const { getByPlaceholderText, getByText, queryByText } = await render(<BookingScreen />);
     expect(queryByText('No Services Found')).toBeNull();
@@ -746,6 +789,24 @@ describe('BookingScreen wizard behaviour', () => {
     // The default (13:00) is selectable: Continue advances to step 4.
     expect(getByText('4. Contact Details & Summary')).toBeTruthy();
     expect(getByText(/2026-08-12 @ 1:00 PM/)).toBeTruthy();
+  });
+
+  it('tells screen readers which service, day and time are selected, and which times are unavailable', async () => {
+    moveClockTo('2026-08-12T12:30:00');
+    const { getByText, getByRole, getByTestId } = await render(<BookingScreen />);
+    expect(getByRole('button', { name: /Classic Haircut/, selected: true })).toBeTruthy();
+    expect(getByRole('button', { name: /Beard Trim/, selected: false })).toBeTruthy();
+
+    await fireEvent.press(getByText('Continue to Stylist'));
+    await fireEvent.press(getByText('Continue'));
+    expect(getByTestId('booking-day-2026-08-12')).toBeSelected();
+    expect(getByTestId('booking-slot-available-13:00')).toBeSelected();
+    expect(getByTestId('booking-slot-unavailable-09:00')).toBeDisabled();
+    expect(getByTestId('booking-slot-unavailable-09:00')).not.toBeSelected();
+
+    await fireEvent.press(getByTestId('booking-slot-available-14:00'));
+    expect(getByTestId('booking-slot-available-14:00')).toBeSelected();
+    expect(getByTestId('booking-slot-available-13:00')).not.toBeSelected();
   });
 
   it("judges past slots and the default day in the shop's time zone, not the phone's", async () => {

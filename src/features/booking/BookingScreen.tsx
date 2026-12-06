@@ -61,6 +61,9 @@ export const BookingScreen: React.FC = () => {
         {wizard.step === 2 && (
           <StylistStep
             barberNames={wizard.barberNames}
+            rosterLoading={wizard.rosterLoading}
+            rosterFailed={wizard.rosterFailed}
+            onRetryRoster={wizard.retryRoster}
             selectedBarber={wizard.selectedBarber}
             onSelectBarber={wizard.setSelectedBarber}
             onBack={wizard.goToPreviousStep}

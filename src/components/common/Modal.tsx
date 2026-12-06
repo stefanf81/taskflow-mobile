@@ -35,7 +35,12 @@ export const Modal: React.FC<CustomModalProps> = ({ title, onClose, visible, chi
         <View style={styles.content}>
           <View style={styles.header}>
             {title ? <Text style={styles.title}>{title}</Text> : <View />}
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+            <TouchableOpacity
+              onPress={onClose}
+              style={styles.closeBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+            >
               <Ionicons name="close" size={20} color={colors.text.secondary} />
             </TouchableOpacity>
           </View>

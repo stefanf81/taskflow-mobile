@@ -20,8 +20,10 @@ import { LoadingIndicator } from '../../components/common/LoadingIndicator';
 import { EmptyState } from '../../components/common/EmptyState';
 import { ErrorState } from '../../components/common/ErrorState';
 import { useCatalog } from '../../core/catalog/useCatalog';
+import { filterServices } from '../booking/bookingWizard';
 import { GuestTabParamList, RootStackParamList } from '../../types/navigation';
 import { colors } from '../../theme/colors';
+import { formatUsd } from '@taskflow/domain';
 
 // Backend category values (V5__create_service_catalog.sql): hair | beard | combo
 const CATEGORIES = ['all', 'hair', 'beard', 'combo'];
@@ -65,14 +67,8 @@ export const CatalogScreen: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const filteredServices = services.filter((svc) => {
-    const matchesCat = selectedCategory === 'all' || svc.category === selectedCategory;
-    const matchesQuery =
-      !searchQuery.trim() ||
-      svc.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      svc.description.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesCat && matchesQuery;
-  });
+  // The wizard's own filter: it trims the query, so "fade " still finds the fade.
+  const filteredServices = filterServices(services, selectedCategory, searchQuery);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -142,7 +138,7 @@ export const CatalogScreen: React.FC = () => {
                       </Text>
                     </View>
                   </View>
-                  <Text style={styles.price}>${item.price.toFixed(2)}</Text>
+                  <Text style={styles.price}>{formatUsd(item.price)}</Text>
                 </View>
 
                 <Text style={styles.description}>{item.description}</Text>

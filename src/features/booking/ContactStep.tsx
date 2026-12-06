@@ -7,6 +7,7 @@ import { formatTime12Hour } from '../../utils/time-utils';
 import { BookingSummary, ContactDetails } from './bookingWizard';
 import { StepNavigation } from './StepNavigation';
 import { wizardStyles } from './wizardStyles';
+import { formatUsd } from '@taskflow/domain';
 
 interface ContactStepProps {
   summary: BookingSummary;
@@ -52,7 +53,7 @@ const ReservationSummary: React.FC<{ summary: BookingSummary }> = ({ summary }) 
 
     <View style={[styles.summaryRow, styles.totalRow]}>
       <Text style={styles.totalLabel}>Total Est. Price:</Text>
-      <Text style={styles.totalPrice}>${summary.total.toFixed(2)}</Text>
+      <Text style={styles.totalPrice}>{formatUsd(summary.total)}</Text>
     </View>
   </Card>
 );

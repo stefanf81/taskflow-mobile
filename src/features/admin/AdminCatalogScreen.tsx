@@ -15,6 +15,7 @@ import { ServiceItem } from '../../types/api';
 import { colors, semantic, withAlpha } from '../../theme/colors';
 import { getApiErrorMessage } from '../../utils/errors';
 import { RetailProductsPanel } from './RetailProductsPanel';
+import { formatUsd } from '@taskflow/domain';
 
 type CatalogTab = 'active' | 'retired' | 'products';
 type ServiceDraft = { name: string; price: string; durationMinutes: string; category: string; description: string };
@@ -178,7 +179,7 @@ export const AdminCatalogScreen: React.FC = () => {
               <Card style={styles.card}>
                 <View style={styles.row}>
                   <Text style={styles.name}>{item.name}</Text>
-                  <Text style={styles.price}>${item.price.toFixed(2)}</Text>
+                  <Text style={styles.price}>{formatUsd(item.price)}</Text>
                 </View>
                 <Text style={styles.category}>{item.category.toUpperCase()}</Text>
                 <Text style={styles.description}>{item.description}</Text>

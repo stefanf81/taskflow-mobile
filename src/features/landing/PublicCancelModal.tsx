@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Modal } from '../../components/common/Modal';
 import { Input } from '../../components/common/Input';
@@ -37,23 +37,28 @@ export const PublicCancelModal: React.FC<PublicCancelModalProps> = ({
   }, [visible, initialPublicId]);
 
   const cancelMutation = usePublicCancelAppointment();
+  // `isPending` only changes on the next render, so a quick double tap would send twice.
+  const submitting = useRef(false);
   const handleDismiss = () => {
     if (!cancelMutation.isPending) onClose();
   };
 
   const handleCancel = async () => {
-    if (cancelMutation.isPending) return;
+    if (submitting.current || cancelMutation.isPending) return;
     if (!publicId.trim() || !email.trim()) {
       setError('Both Public Reference ID and Customer Email are required.');
       return;
     }
 
     setError(null);
+    submitting.current = true;
     try {
       await cancelMutation.mutateAsync({ publicId: normalizePublicId(publicId), email: email.trim() });
+      submitting.current = false;
       onSuccess();
       onClose();
     } catch (err: unknown) {
+      submitting.current = false;
       setError(getApiErrorMessage(err, 'Failed to cancel appointment.'));
     }
   };

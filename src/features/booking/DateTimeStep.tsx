@@ -61,6 +61,8 @@ export const DateTimeStep: React.FC<DateTimeStepProps> = ({
             testID={`booking-day-${d.dateStr}`}
             style={[styles.dayCard, isSel && styles.daySelected]}
             onPress={() => onSelectDate(d.dateStr)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: isSel }}
           >
             <Text style={[styles.dayName, isSel && styles.dayTextSel]}>{d.dayName}</Text>
             <Text style={[styles.dayNum, isSel && styles.dayTextSel]}>{d.dayNum}</Text>

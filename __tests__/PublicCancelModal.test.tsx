@@ -124,4 +124,24 @@ describe('PublicCancelModal', () => {
     await fireEvent.press(screen.getAllByText('Cancel Appointment')[1]);
     expect(screen.getByText('Booking already cancelled')).toBeTruthy();
   });
+
+  it('sends one cancellation for a quick double tap and allows a retry after a failure', async () => {
+    let reject: (err: unknown) => void = () => {};
+    mockMutateAsyncFn.mockImplementationOnce(() => new Promise((_, r) => { reject = r; }));
+    await render(<PublicCancelModal visible initialPublicId={'123e4567-e89b-12d3-a456-426614174000'} onClose={() => {}} onSuccess={() => {}} />);
+    await fireEvent.changeText(screen.getByPlaceholderText('your.email@example.com'), 'john@example.com');
+    const button = screen.getAllByText('Cancel Appointment')[1];
+
+    // fireEvent awaits the handler, which waits for the request: start the first tap, don't await it.
+    const firstTap = fireEvent.press(button);
+    await waitFor(() => expect(mockMutateAsyncFn).toHaveBeenCalledTimes(1));
+    await fireEvent.press(button);
+    expect(mockMutateAsyncFn).toHaveBeenCalledTimes(1);
+
+    await act(async () => reject({ response: { status: 500 } }));
+    await firstTap;
+    mockMutateAsyncFn.mockResolvedValueOnce(undefined);
+    await fireEvent.press(button);
+    expect(mockMutateAsyncFn).toHaveBeenCalledTimes(2);
+  });
 });
