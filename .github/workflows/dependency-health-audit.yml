@@ -262,6 +262,10 @@ jobs:
 
       - name: Read Renovate abandonment report
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          # The account Renovate opens the dashboard as. Self-hosted Renovate runs with the owner's
+          # token here; set the RENOVATE_ACCOUNT variable if it moves (e.g. to `renovate[bot]`).
+          RENOVATE_ACCOUNT: ${{ vars.RENOVATE_ACCOUNT || github.repository_owner }}
         with:
           script: |
             // REST API version 2026-03-10: 2022-11-28 (Octokit's default) closes on
@@ -274,16 +278,23 @@ jobs:
             const query = `repo:${context.repo.owner}/${context.repo.repo} is:issue is:open in:title "Dependency Dashboard"`;
             const { data } = await github.rest.search.issuesAndPullRequests({
               q: query,
-              per_page: 10,
+              // Room for decoys with the same title, so they cannot push the real one off the page.
+              per_page: 100,
             });
-            const dashboard = data.items.find((item) => item.title === 'Dependency Dashboard');
+            // Anyone who can open an issue could title one "Dependency Dashboard": only Renovate's
+            // own is read, since its sections and status line are republished below.
+            const account = process.env.RENOVATE_ACCOUNT.toLowerCase();
+            const dashboard = data.items.find(
+              (item) =>
+                item.title === 'Dependency Dashboard' && item.user?.login?.toLowerCase() === account,
+            );
 
             if (!dashboard) {
               fs.writeFileSync(
                 'abandonment-summary.md',
                 '# Dependency Maintenance\n\n' +
                   '## Abandoned Dependencies\n\n' +
-                  'The Renovate Dependency Dashboard was not found.\n\n' +
+                  `The Renovate Dependency Dashboard (opened by ${process.env.RENOVATE_ACCOUNT}) was not found.\n\n` +
                   'Status: **ERROR**\n',
               );
               return;

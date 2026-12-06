@@ -17,7 +17,10 @@
  *
  * --check fails when a vendored file differs from upstream at the pinned commit (an edit made
  * here instead of upstream), when a web path in src/component-map.json does not exist upstream,
- * or when the pinned backend image was built from a commit whose api/openapi.json differs.
+ * when the pinned backend image was built from a commit whose api/openapi.json differs, or when
+ * the pinned digest's revision label is not the recorded revision (asked of GHCR, anonymous for a
+ * public package). A symlink, submodule or tracked file upstream lacks inside a vendored path fails
+ * too.
  *
  * --status lists what changed upstream since the pin: vendored files (a contract or rule change
  * to sync) and the web files the component map names (a feature change to port). With
@@ -235,14 +238,51 @@ function listFiles(base, rel) {
     .filter((file) => !file.split('/').includes('node_modules'));
 }
 
+/**
+ * The vendored files here under `rel`: every regular file on disk (outside node_modules, which a
+ * local install may create) and every file git tracks, node_modules included, so a force-added
+ * file cannot hide. Vendored paths hold regular files only: a symlink (on disk or in the index)
+ * or a submodule is reported, since comparing bytes would follow it or miss it.
+ */
+function localFiles(base, rel) {
+  const files = new Set();
+  const problems = [];
+  const symlink = (file) => problems.push(`${file}: is a symlink; vendored paths hold regular files only`);
+  const abs = path.join(base, rel);
+  const stat = fs.lstatSync(abs, { throwIfNoEntry: false });
+  if (stat?.isSymbolicLink()) symlink(rel);
+  else if (stat?.isFile()) files.add(rel);
+  else if (stat?.isDirectory()) {
+    for (const entry of fs.readdirSync(abs, { recursive: true, withFileTypes: true })) {
+      const file = path.relative(base, path.join(entry.parentPath, entry.name)).split(path.sep).join('/');
+      if (file.split('/').includes('node_modules')) continue;
+      if (entry.isSymbolicLink()) symlink(file);
+      else if (entry.isFile()) files.add(file);
+    }
+  }
+  // `-s` gives the mode: 120000 is a symlink, 160000 a submodule.
+  for (const line of git(base, ['ls-files', '-s', '-z', '--', rel]).split('\0')) {
+    if (!line) continue;
+    const [meta, file] = line.split('\t');
+    const mode = meta.split(' ')[0];
+    if (mode === '120000') {
+      if (!problems.some((problem) => problem.startsWith(`${file}:`))) symlink(file);
+    } else if (mode === '160000') problems.push(`${file}: is a submodule; vendored paths hold regular files only`);
+    else files.add(file);
+  }
+  return { files, problems };
+}
+
 function compareTrees(expectedBase, actualBase, paths) {
   const problems = [];
   for (const rel of paths) {
     const expected = new Set(listFiles(expectedBase, rel));
-    const actual = new Set(listFiles(actualBase, rel));
+    const local = localFiles(actualBase, rel);
+    problems.push(...local.problems);
+    const actual = local.files;
     if (expected.size === 0) problems.push(`${rel}: not in upstream`);
     for (const file of expected) {
-      if (!actual.has(file)) problems.push(`${file}: missing here`);
+      if (!actual.has(file) || !fs.existsSync(path.join(actualBase, file))) problems.push(`${file}: missing here`);
       else if (!fs.readFileSync(path.join(expectedBase, file)).equals(fs.readFileSync(path.join(actualBase, file)))) {
         problems.push(`${file}: differs from upstream`);
       }
@@ -362,7 +402,23 @@ function imageContractDrift({ revision, image, digest }, ref, upstream) {
     : null;
 }
 
-function check(config, upstream) {
+/**
+ * The pinned digest must be the image `revision` names: the contract check above trusts that
+ * revision, so a digest re-pinned by hand to another build would otherwise go unnoticed until the
+ * nightly E2E job reads the label. `resolve` is resolveImage (a seam for the tests).
+ */
+async function imageRevisionDrift({ image, digest, revision }, resolve = resolveImage) {
+  const resolved = await resolve(image, digest);
+  if (resolved.digest && resolved.digest !== digest) {
+    return `${image}@${digest}: the registry answered for ${resolved.digest}`;
+  }
+  return resolved.revision === revision
+    ? null
+    : `${image}@${digest} was built from ${resolved.revision}, but upstream.json records ${revision}; ` +
+        're-pin with --image <tag> so the digest and revision come from the registry together.';
+}
+
+async function check(config, upstream) {
   const pinned = upstream.resolve(config.ref);
   if (pinned !== config.ref) throw new Error(`upstream.json ref ${config.ref} resolved to ${pinned}`);
   const extracted = upstream.extract(pinned, [...config.vendored, ...upstreamPaths()]);
@@ -371,6 +427,8 @@ function check(config, upstream) {
   fs.rmSync(extracted, { recursive: true, force: true });
   const imageDrift = imageContractDrift(config.backendImage, pinned, upstream);
   if (imageDrift) problems.push(imageDrift);
+  const revisionDrift = await imageRevisionDrift(config.backendImage);
+  if (revisionDrift) problems.push(revisionDrift);
   if (problems.length > 0) {
     for (const line of problems) console.error(line);
     console.error(
@@ -415,7 +473,7 @@ async function main() {
   if (!SHA.test(config.ref)) throw new Error('upstream.json ref must be a full commit SHA');
   const upstream = new Upstream(config, args.upstreamDir);
   try {
-    if (args.mode === 'check') check(config, upstream);
+    if (args.mode === 'check') await check(config, upstream);
     else if (args.mode === 'status') status(config, upstream, args);
     else await sync(config, upstream, args);
   } finally {
@@ -423,7 +481,12 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(error.message);
-  process.exit(1);
-});
+export { compareTrees, imageRevisionDrift, localFiles };
+
+// Imported by scripts/sync-upstream.test.cjs; run only as a script.
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
+}
