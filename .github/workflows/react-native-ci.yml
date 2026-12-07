@@ -79,6 +79,9 @@ jobs:
       # Only pull requests read it; every other event forces the jobs it gates
       # by event name, so outside a pull request it is simply 'true'.
       mobile: ${{ steps.filter.outputs.mobile || 'true' }}
+      # The native jobs' own CI inputs: Expo's fingerprint cannot see them, so a pull request
+      # that changes how the apps are built runs the native builds too (native-fingerprint).
+      native-ci: ${{ steps.native-ci.outputs.native-ci || 'true' }}
 
     steps:
       - name: Check out repository
@@ -104,6 +107,23 @@ jobs:
               - '!docs/**'
               - '!.claude/**'
               - '!.opencode/**'
+
+      # Every file the android and ios jobs run besides the app itself (the policy test checks
+      # that this list covers each local script and action they use). A separate step: the
+      # filter above needs `every`, this one `some`.
+      - name: Detect native CI changes
+        id: native-ci
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            native-ci:
+              - '.github/workflows/react-native-ci.yml'
+              - '.github/actions/npm-ci/**'
+              - '.github/actions/require-job-results/**'
+              - '.github/scripts/android-ccache.init.gradle'
+              - '.github/scripts/install-android-sdk.sh'
+              - '.github/scripts/pod-install.sh'
 
   javascript:
     name: Mobile JavaScript
@@ -192,14 +212,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Observation only, nothing is gated on it (docs/agents/ci.md). The native build gate below
-  # decides by changed paths and branch name: every dependency update matches the app filter, so
-  # a JavaScript-only update builds both apps, while a native dependency added on any other
-  # branch builds neither (and both required contexts still report success). Expo's
-  # native fingerprint — the hash the Detox jobs already key their app caches on — answers "does
-  # this pull request change the native build" directly. This job prints the base-vs-head
-  # comparison next to what the rule in force decided, so a handful of pull requests show whether
-  # they agree before the rule is replaced by it. Two `npm ci` runs (one per commit): the
+  # Decides which native builds a pull request runs (docs/agents/ci.md). Expo's native
+  # fingerprint, the hash the Detox jobs already key their app caches on, covers the app config,
+  # config plugins, native dependencies and autolinking, so comparing the base's hash with the
+  # head's answers "does this pull request change the native build" per platform. It replaced a
+  # branch-name rule that built every Renovate update, JavaScript-only ones included, and no other
+  # pull request, even one that changed a config plugin. Two `npm ci` runs (one per commit): the
   # fingerprint covers the installed native packages and autolinking, not just the lockfile.
   native-fingerprint:
     name: Native fingerprint diff
@@ -210,6 +228,11 @@ jobs:
         github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-26.04
     timeout-minutes: 20
+
+    outputs:
+      # changed, unchanged or unknown (a fingerprint could not be computed: build).
+      android: ${{ steps.report.outputs.android }}
+      ios: ${{ steps.report.outputs.ios }}
 
     steps:
       # Full history: the base commit is checked out alongside the head commit, and a
@@ -262,13 +285,9 @@ jobs:
               > "$TARGET/$platform.json"
             echo "$platform $(jq -r .hash "$TARGET/$platform.json") ($(git rev-parse --short HEAD))"
           done
-      - name: Report the comparison
+      - name: Compare and report
+        id: report
         env:
-          # What the native build gate's branch rule decided for this pull request (its path
-          # condition is this job's own `needs.changes` guard).
-          CURRENT_RULE_BUILDS: >-
-            ${{ (startsWith(github.head_ref, 'renovate/') || github.head_ref == 'maintenance/expo-sdk')
-                && 'yes' || 'no' }}
           BASE_DIR: ${{ runner.temp }}/fp-base
           HEAD_DIR: ${{ runner.temp }}/fp-head
         run: .github/scripts/native-fingerprint-report.sh "$BASE_DIR" "$HEAD_DIR"
@@ -278,24 +297,26 @@ jobs:
     # JavaScript runs in parallel: the native builds only need the lockfiles,
     # not the type-check/Jest results. The android-gate still aggregates the
     # JavaScript result, so a JS failure keeps the required context red.
-    needs: changes
-    # Shared with `ios` via a YAML anchor: native builds run on the nightly,
-    # on manual dispatch, and on same-repo Renovate/Expo-maintenance PRs that
-    # actually touch app inputs. The `mobile` guard matters because native
-    # builds do not depend on the JavaScript job, so `changes` succeeding is
-    # not by itself proof that a docs-only pull request needs a native build.
-    if: &native-build-gate |
-      github.event_name == 'schedule' ||
+    needs: [changes, native-fingerprint]
+    # Native builds run on the nightly, on manual dispatch, and on same-repo pull requests that
+    # change this platform's native fingerprint or the native jobs' CI inputs. `!cancelled()`
+    # because native-fingerprint is skipped outside pull requests; an unknown or missing
+    # fingerprint (the job failed) builds, and the gate reports that failure. The `mobile`
+    # guard keeps docs-only pull requests out. `ios` has the same condition for its platform.
+    if: |
+      !cancelled() && needs.changes.result == 'success' && (
+        github.event_name == 'schedule' ||
         (github.event_name == 'workflow_dispatch' && inputs.target != 'e2e') ||
         (
           github.event_name == 'pull_request' &&
           needs.changes.outputs.mobile == 'true' &&
           github.event.pull_request.head.repo.full_name == github.repository &&
           (
-            startsWith(github.head_ref, 'renovate/') ||
-            github.head_ref == 'maintenance/expo-sdk'
+            needs.changes.outputs.native-ci == 'true' ||
+            needs.native-fingerprint.outputs.android != 'unchanged'
           )
         )
+      )
     # Pinned to ubuntu-26.04 ahead of GitHub's `ubuntu-latest` migration
     # (Oct 19 - Nov 19, 2026). The 26.04 image is the single blocking build
     # rather than a continue-on-error trial leg.
@@ -583,7 +604,8 @@ jobs:
     # required context lands on the commit, so a manual E2E run on a pull
     # request's branch would otherwise turn that PR's required check red.
     # E2E has its own, non-required context (`e2e-gate`, "Mobile E2E").
-    needs: [changes, javascript, android]
+    # native-fingerprint too: if it fails, the build runs anyway but this context fails.
+    needs: [changes, javascript, native-fingerprint, android]
     # Runs even when `android` is skipped (non-mobile PRs) so the required
     # context is always reported, but not on cancellation (`always()` would
     # report a bogus success for a superseded run).
@@ -606,8 +628,22 @@ jobs:
     name: iOS native build
     # JavaScript runs in parallel; ios-gate owns the required context and still
     # aggregates the JavaScript result (see the android job above).
-    needs: changes
-    if: *native-build-gate
+    needs: [changes, native-fingerprint]
+    # As `android`, for the iOS fingerprint.
+    if: |
+      !cancelled() && needs.changes.result == 'success' && (
+        github.event_name == 'schedule' ||
+        (github.event_name == 'workflow_dispatch' && inputs.target != 'e2e') ||
+        (
+          github.event_name == 'pull_request' &&
+          needs.changes.outputs.mobile == 'true' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          (
+            needs.changes.outputs.native-ci == 'true' ||
+            needs.native-fingerprint.outputs.ios != 'unchanged'
+          )
+        )
+      )
     runs-on: macos-26
     timeout-minutes: 60
     env:
@@ -895,7 +931,7 @@ jobs:
   ios-gate:
     name: iOS simulator build
     # As android-gate: the native chain only; E2E is asserted by e2e-gate.
-    needs: [changes, javascript, ios]
+    needs: [changes, javascript, native-fingerprint, ios]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5

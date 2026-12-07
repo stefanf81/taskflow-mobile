@@ -8,7 +8,7 @@ references are upstream `docs/BENCHMARKS.md`.
 
 | Workflow | When | What |
 | --- | --- | --- |
-| `react-native-ci.yml` | push to `main`, every PR, nightly, dispatch | `Mobile JavaScript` (tsc, Jest + coverage, component map, dependency tree, script tests); Android lint + debug build and iOS simulator build behind the `android-gate`/`ios-gate` aggregators (required contexts "Android build and test", "iOS simulator build"); native fingerprint report (PRs, observation only); nightly and dispatched Detox E2E on both platforms, asserted by the non-required "Mobile E2E" context (`e2e-gate`) |
+| `react-native-ci.yml` | push to `main`, every PR, nightly, dispatch | `Mobile JavaScript` (tsc, Jest + coverage, component map, dependency tree, script tests); Android lint + debug build and iOS simulator build behind the `android-gate`/`ios-gate` aggregators (required contexts "Android build and test", "iOS simulator build"); native fingerprint diff (PRs; decides which native builds run); nightly and dispatched Detox E2E on both platforms, asserted by the non-required "Mobile E2E" context (`e2e-gate`) |
 | `upstream-sync.yml` | push, every PR (`Upstream contract`); weekly + dispatch (`Upstream drift`) | `npm run upstream:check`: vendored copies byte-identical to upstream at the pinned commit, mapped web paths exist upstream, no symlink, submodule or force-added file in a vendored path, the E2E image's digest carries the recorded revision label and serves the pinned `api/openapi.json`. The weekly job runs `upstream:status --fail-on-drift` and writes the drift to the job summary |
 | `workflow-lint.yml` | every PR (unfiltered; lints only when `.github/`, `scripts/`, `upstream.json` or the manifests changed), pushes to `main` that change them, weekly | actionlint, zizmor, Renovate config validation (on pull requests only when the config or its image pin changed), every `node:test` suite of `scripts/` and `.github/scripts/` |
 | `expo-maintenance.yml` | weekly | `align` (no secrets): `expo install --fix/--check`, `expo-doctor`, tests, and a patch of `package.json`, `package-lock.json` and `app.json`; `publish` (holds `RENOVATE_TOKEN`, installs and runs nothing from the project): checks the patch edits only those files, applies it and opens or updates the PR on `maintenance/expo-sdk` |
@@ -67,11 +67,17 @@ is made in the repository settings). `Mobile E2E` is deliberately not required (
   caches idle for 3 days.
 - **`react-native-ci.yml` manual runs and gating**: `workflow_dispatch` takes `target`
   (`all`/`native`/`e2e`) and `native_scope` (`fast`/`full`). Native builds run on the nightly, on
-  dispatch, and on same-repo `renovate/*` / `maintenance/expo-sdk` pull requests that touch app
-  inputs (everything but `*.md`, `docs/`, `.claude/`, `.opencode/`). The `native-fingerprint` job
-  is observation only: it reports whether Expo's native fingerprint differs between a pull
-  request's base and head, next to what that branch rule decided; replace the rule with it once a
-  few pull requests show they agree. Both E2E jobs end with `.github/scripts/mobile-e2e-summary.sh`
+  dispatch, and on same-repo pull requests that touch app inputs (everything but `*.md`, `docs/`,
+  `.claude/`, `.opencode/`) and either change that platform's Expo native fingerprint (the
+  `native-fingerprint` job compares base and head: app config, config plugins, native
+  dependencies, autolinking) or change the native jobs' own CI files (the `native-ci` filter of
+  `changes`: this workflow and the scripts and actions the native jobs run; the policy test fails
+  when a native job uses one the filter does not list). A fingerprint that could not be computed
+  builds, and a failed fingerprint job turns both gates red. This replaced a branch rule that
+  built every `renovate/*` and `maintenance/expo-sdk` pull request, JavaScript-only ones
+  included, and no other: in December 2026 it skipped two pull requests that changed the
+  fingerprint (an `overrides` change and a config-plugin change) and built four Renovate
+  updates that did not. Both E2E jobs end with `.github/scripts/mobile-e2e-summary.sh`
   (Spring's startup time, slowest backend requests, connection leaks, iOS runner load) and stop the
   backend; a bounded authentication preflight (`mobile-e2e-backend.cjs preflight`) runs before
   Detox. The E2E results have their own context, "Mobile E2E" (`e2e-gate`; `require-job-results`:

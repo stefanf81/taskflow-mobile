@@ -333,3 +333,61 @@ test('Detox results stay out of the required gates', () => {
   }
   assert.match(e2eGate, /if: \$\{\{ !cancelled\(\) \}\}/);
 });
+
+test('native builds run on a changed fingerprint or changed native CI files', () => {
+  // The fingerprint cannot see the CI side of a native build (this workflow, the scripts and
+  // actions the native jobs run), so the native-ci filter of `changes` lists those files. A
+  // script or action newly used by a native job must be added there, or a pull request that
+  // breaks it would pass its required checks and fail only in the nightly.
+  const workflow = fs.readFileSync(path.join(workflowDir, 'react-native-ci.yml'), 'utf8');
+  const lines = workflow.split('\n');
+
+  // Steps shared through YAML anchors (`- &name`) count for every job that uses `- *name`.
+  const anchors = new Map();
+  lines.forEach((line, i) => {
+    const anchor = /^\s*- &([\w-]+)\s*$/.exec(line);
+    if (anchor) anchors.set(anchor[1], stepBlock(lines, i + 1).join('\n'));
+  });
+
+  const start = lines.findIndex((line) => /^\s+native-ci:\s*$/.test(line) && indent(line) > 6);
+  assert.notEqual(start, -1, 'changes has no native-ci filter');
+  const patterns = [];
+  for (const line of lines.slice(start + 1)) {
+    const item = /^\s+- '([^']+)'\s*$/.exec(line);
+    if (!item) break;
+    patterns.push(item[1]);
+  }
+  const covered = (file) =>
+    patterns.some((p) => p === file || (p.endsWith('/**') && file.startsWith(p.slice(0, -2))));
+  assert.ok(covered('.github/workflows/react-native-ci.yml'), 'the workflow itself is a native CI input');
+
+  for (const job of ['android', 'ios', 'android-gate', 'ios-gate']) {
+    const block = jobBlock(workflow, job);
+    const text = [
+      ...block,
+      ...block.flatMap((line) => {
+        const alias = /^\s*- \*([\w-]+)\s*$/.exec(line);
+        return alias && anchors.has(alias[1]) ? [anchors.get(alias[1])] : [];
+      }),
+    ].join('\n');
+    const used = new Set();
+    for (const [, file] of text.matchAll(/(?:\.\/)?(\.github\/scripts\/[\w.-]+)/g)) used.add(file);
+    for (const [, dir] of text.matchAll(/\.\/(\.github\/actions\/[\w-]+)/g)) used.add(`${dir}/action.yml`);
+    for (const file of used) {
+      assert.ok(covered(file), `${job} uses ${file}, which the native-ci filter does not list`);
+    }
+  }
+
+  for (const platform of ['android', 'ios']) {
+    const block = jobBlock(workflow, platform).join('\n');
+    assert.deepEqual(jobNeeds(workflow, platform), ['changes', 'native-fingerprint']);
+    assert.match(block, /^ {4}if: \|\n {6}!cancelled\(\) && needs\.changes\.result == 'success'/m);
+    assert.ok(block.includes(`needs.native-fingerprint.outputs.${platform} != 'unchanged'`), platform);
+    assert.ok(block.includes("needs.changes.outputs.native-ci == 'true'"), platform);
+    assert.doesNotMatch(block, /head_ref/, `${platform}: the branch-name rule is gone`);
+    assert.ok(
+      jobNeeds(workflow, `${platform}-gate`).includes('native-fingerprint'),
+      `${platform}-gate must fail when the fingerprint job fails`,
+    );
+  }
+});
