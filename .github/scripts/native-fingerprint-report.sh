@@ -1,19 +1,14 @@
 #!/usr/bin/env bash
-# Observation only (docs/agents/ci.md): report whether a pull request changes the
-# inputs of the native builds, next to what the current path/branch rule decided.
-#
-# The native build gate runs the iOS and Android debug builds for same-repo
-# Renovate / expo-maintenance pull requests whose changed paths match the mobile
-# filter. Every dependency update matches that filter, so a JavaScript-only
-# update builds both apps; and a native dependency added on any other branch
-# builds neither, while both required contexts still report success.
+# Decides, per platform, whether a pull request changes the inputs of the native
+# builds (docs/agents/ci.md), and writes the comparison to the job summary.
 #
 # Expo's native fingerprint is the hash the Detox jobs already key their app
-# caches on: the config, config plugins, native dependencies and autolinking —
+# caches on: the config, config plugins, native dependencies and autolinking,
 # not the JavaScript. Comparing the base's hash with the head's therefore answers
-# "does this pull request change the native build" directly. This prints that
-# comparison so a handful of pull requests can show whether it agrees with the
-# current rule before the rule is replaced by it.
+# "does this pull request change the native build" directly.
+#
+# Writes `android=` and `ios=` to $GITHUB_OUTPUT: `changed`, `unchanged`, or
+# `unknown` when a fingerprint is missing (the gate builds unless `unchanged`).
 #
 # Usage: native-fingerprint-report.sh <base-dir> <head-dir>
 # Each directory holds <platform>.json from `fingerprint fingerprint:generate`.
@@ -22,6 +17,7 @@ set -uo pipefail
 base_dir="${1:?usage: native-fingerprint-report.sh <base-dir> <head-dir>}"
 head_dir="${2:?usage: native-fingerprint-report.sh <base-dir> <head-dir>}"
 out="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+outputs="${GITHUB_OUTPUT:-/dev/null}"
 diff_cli="${FINGERPRINT_CLI:-node_modules/.bin/fingerprint}"
 
 hash_of() {
@@ -42,16 +38,19 @@ for platform in android ios; do
 
   if [[ -z "$base_hash" || -z "$head_hash" ]]; then
     unknown=true
-    rows+="| ${platform} | ${base_hash:0:12}${base_hash:+…} | ${head_hash:0:12}${head_hash:+…} | not computed |"$'\n'
+    echo "${platform}=unknown" >> "$outputs"
+    rows+="| ${platform} | ${base_hash:0:12}${base_hash:+…} | ${head_hash:0:12}${head_hash:+…} | not computed, builds |"$'\n'
     continue
   fi
 
   if [[ "$base_hash" == "$head_hash" ]]; then
+    echo "${platform}=unchanged" >> "$outputs"
     rows+="| ${platform} | \`${base_hash:0:12}\` | \`${head_hash:0:12}\` | unchanged |"$'\n'
     continue
   fi
 
   changed=true
+  echo "${platform}=changed" >> "$outputs"
   rows+="| ${platform} | \`${base_hash:0:12}\` | \`${head_hash:0:12}\` | **changed** |"$'\n'
 
   # Which sources moved; the file paths are relative to the repository root.
@@ -95,19 +94,7 @@ fi
   echo
   echo "Expo's fingerprint says ${verdict}."
   echo
-  if [[ -n "${CURRENT_RULE_BUILDS:-}" ]]; then
-    echo "The rule in force built the native apps for this pull request: **${CURRENT_RULE_BUILDS}**"
-    echo "(same-repo \`renovate/*\` or \`maintenance/expo-sdk\` branch whose paths match the app filter)."
-    echo
-    if [[ "$changed" == true && "$CURRENT_RULE_BUILDS" == no ]]; then
-      echo "> The rule skipped a pull request that changes the native build."
-    elif [[ "$changed" == false && "$unknown" == false && "$CURRENT_RULE_BUILDS" == yes ]]; then
-      echo "> The rule built native apps this pull request does not change."
-    else
-      echo "> The rule and the fingerprint agree."
-    fi
-    echo
-  fi
   printf '%s' "$details"
-  echo "Nothing is gated on this yet; see docs/agents/ci.md."
+  echo "A platform whose fingerprint is unchanged skips its native build unless the native jobs'"
+  echo "CI files changed (docs/agents/ci.md)."
 } >> "$out"
