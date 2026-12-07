@@ -41,7 +41,7 @@ describe('RegisterScreen', () => {
   });
 
   it('shows its own registration failure', async () => {
-    mockRegisterFn.mockRejectedValueOnce(new Error('Email already registered'));
+    mockRegisterFn.mockRejectedValueOnce(new Error('Invalid request.'));
     await render(<RegisterScreen />);
     await act(async () => {
       fireEvent.changeText(screen.getByPlaceholderText('e.g. Jane Smith'), 'Jane Smith');
@@ -58,7 +58,7 @@ describe('RegisterScreen', () => {
     await act(async () => {
       fireEvent.press(screen.getByText('Create Account'));
     });
-    expect(screen.getByText('Email already registered')).toBeTruthy();
+    expect(screen.getByText('Invalid request.')).toBeTruthy();
   });
 
   it('renders registration form', async () => {
