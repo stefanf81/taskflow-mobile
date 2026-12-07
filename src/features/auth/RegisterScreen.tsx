@@ -81,11 +81,14 @@ export const RegisterScreen: React.FC = () => {
                 color={colors.status.approved}
                 style={{ alignSelf: 'center', marginBottom: 12 }}
               />
+              {/* The backend answers the same for a new and an already registered address
+                  (taskflow-enterprise#296), so this must not claim that an account was created. */}
               <Text style={styles.successTitle}>
-                Account Registered Successfully!
+                Registration Received!
               </Text>
               <Text style={styles.successSub}>
-                You can now sign in with your email and password.
+                You can now sign in with your email and password. If this email already had an
+                account, we've emailed it instead.
               </Text>
               <Button
                 title="Go to Sign In"
