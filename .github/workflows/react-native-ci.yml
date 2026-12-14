@@ -145,7 +145,7 @@ jobs:
       # The Node/npm steps below are YAML anchors reused by the native jobs.
       - &setup-node
         name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           # npm's download cache is managed by the restore/save steps below.
@@ -361,7 +361,7 @@ jobs:
       # Note: restore-keys must NOT end with a dash — append-timestamp adds the
       # separator itself.
       - name: Set up ccache
-        uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
+        uses: hendrikmuhs/ccache-action@c8eb9d11a6190c4bad1cf7dbe822b648672895ae # v1.2.27
         with:
           key: android-ccache-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
           restore-keys: |
@@ -729,7 +729,7 @@ jobs:
       # Same timestamped-snapshot scheme as the Android job (see there); the
       # `ccache-retention` job keeps only the newest snapshot per ref.
       - name: Set up ccache
-        uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
+        uses: hendrikmuhs/ccache-action@c8eb9d11a6190c4bad1cf7dbe822b648672895ae # v1.2.27
         with:
           key: ios-ccache-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
           restore-keys: |
@@ -1228,7 +1228,7 @@ jobs:
       # `android` job's arm64-v8a debug build. Pruned by `ccache-retention`.
       - name: Set up ccache
         if: steps.repack.outputs.repacked != 'true'
-        uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
+        uses: hendrikmuhs/ccache-action@c8eb9d11a6190c4bad1cf7dbe822b648672895ae # v1.2.27
         with:
           key: android-e2e-ccache-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
           restore-keys: |
@@ -1532,7 +1532,7 @@ jobs:
       # Pruned by `ccache-retention`.
       - name: Set up ccache
         if: steps.repack.outputs.repacked != 'true'
-        uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
+        uses: hendrikmuhs/ccache-action@c8eb9d11a6190c4bad1cf7dbe822b648672895ae # v1.2.27
         with:
           key: ios-e2e-ccache-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
           restore-keys: |
