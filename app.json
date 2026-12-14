@@ -63,7 +63,8 @@
             "webpEnabled": false
           }
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "extra": {
       "eas": {
