@@ -145,7 +145,7 @@ jobs:
       # The Node/npm steps below are YAML anchors reused by the native jobs.
       - &setup-node
         name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           # npm's download cache is managed by the restore/save steps below.
@@ -361,7 +361,7 @@ jobs:
       # Note: restore-keys must NOT end with a dash — append-timestamp adds the
       # separator itself.
       - name: Set up ccache
-        uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           key: android-ccache-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
           restore-keys: |
@@ -371,7 +371,7 @@ jobs:
           evict-old-files: job
 
       - name: Set up Gradle caching
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       # Expo's generated android/gradle.properties caps the daemon at
       # -Xmx2048m / 512m metaspace, and CI builds ran it out of metaspace
@@ -729,7 +729,7 @@ jobs:
       # Same timestamped-snapshot scheme as the Android job (see there); the
       # `ccache-retention` job keeps only the newest snapshot per ref.
       - name: Set up ccache
-        uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           key: ios-ccache-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
           restore-keys: |
@@ -1220,7 +1220,7 @@ jobs:
       # tasks ran (5 min) even nightly.
       - name: Set up Gradle
         if: steps.repack.outputs.repacked != 'true'
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - *raise-gradle-memory
 
@@ -1228,7 +1228,7 @@ jobs:
       # `android` job's arm64-v8a debug build. Pruned by `ccache-retention`.
       - name: Set up ccache
         if: steps.repack.outputs.repacked != 'true'
-        uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           key: android-e2e-ccache-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
           restore-keys: |
@@ -1532,7 +1532,7 @@ jobs:
       # Pruned by `ccache-retention`.
       - name: Set up ccache
         if: steps.repack.outputs.repacked != 'true'
-        uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           key: ios-e2e-ccache-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
           restore-keys: |
