@@ -2,7 +2,7 @@
   "$comment": "Pins the upstream source of truth this app consumes. Everything under `vendored` is a byte-identical copy of stefanf81/taskflow-enterprise at `ref`: never edit it here; change it upstream, then run `npm run upstream:sync`. `backendImage` is the published backend the Detox E2E suites run against. See docs/agents/contracts.md.",
   "repository": "stefanf81/taskflow-enterprise",
   "trackedBranch": "main",
-  "ref": "87e7143ac58b94bfc75bdfa4a6eb0e05e96df372",
+  "ref": "c4027ea67da0555d9bdc6f521354e0b091ea0903",
   "vendored": [
     "api/openapi.json",
     "shared/domain",
@@ -19,8 +19,8 @@
   "backendImage": {
     "image": "ghcr.io/stefanf81/taskflow-backend",
     "tag": "latest",
-    "digest": "sha256:11c97c9ec9e24c6e004aa1ecf4ab32806f862a86992c0a258814afd726abcb54",
-    "revision": "584d5358fecb4aa00cdbb37340c90190093f8644",
+    "digest": "sha256:4e9e4a82413fc44254d6c93c12d80f4cfc0e732ce553549bc3d65f863ceadb3b",
+    "revision": "2927faf035e1253205aee60d0852d3739903fa9f",
     "certificateIdentity": "https://github.com/stefanf81/taskflow-enterprise/.github/workflows/pushdockerimage.yml@refs/heads/main",
     "certificateOidcIssuer": "https://token.actions.githubusercontent.com"
   }
