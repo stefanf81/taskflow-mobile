@@ -3,6 +3,7 @@ import { act, render, fireEvent, screen, waitFor } from '@testing-library/react-
 import { AdminSchedulesScreen } from '../src/features/admin/AdminSchedulesScreen';
 
 const mockMutateAsync = jest.fn();
+const mockPreviewTimeOff = jest.fn();
 const mockPreviewMutate = jest.fn();
 const mockUpdateMutate = jest.fn();
 const mockCreateMutate = jest.fn();
@@ -40,6 +41,7 @@ jest.mock('../src/core/barbers/useBarbers', () => ({
     mutateAsync: mockMutateAsync,
     isPending: false,
   }),
+  usePreviewTimeOff: () => ({ mutateAsync: mockPreviewTimeOff, isPending: false }),
   useBarberSchedule: () => ({ ...mockSchedule, refetch: mockScheduleRefetch }),
   usePreviewBarberSchedule: () => ({ mutate: mockPreviewMutate, isPending: false }),
   useUpdateBarberSchedule: () => ({ mutate: mockUpdateMutate, isPending: false }),
@@ -49,6 +51,8 @@ jest.mock('../src/core/barbers/useBarbers', () => ({
 describe('AdminSchedulesScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockPreviewTimeOff.mockReset().mockResolvedValue({ conflictCount: 0, conflictsRevision: 'none' });
+    mockMutateAsync.mockReset();
     mockBarbersError = false;
     mockTimeOffError = false;
     mockSchedule = {
@@ -126,9 +130,11 @@ describe('AdminSchedulesScreen', () => {
       await fillDates();
       await fireEvent.press(screen.getByText('Add Time-Off Record'));
 
+      const data = { startDate: '2026-09-01', endDate: '2026-09-02', reason: '' };
+      expect(mockPreviewTimeOff).toHaveBeenCalledWith({ barberId: 1, data });
       expect(mockMutateAsync).toHaveBeenCalledWith({
         barberId: 1,
-        data: { startDate: '2026-09-01', endDate: '2026-09-02', reason: '' },
+        data: { ...data, expectedConflicts: 'none' },
       });
       expect(await screen.findByText('Time off added successfully.')).toBeTruthy();
       expect(screen.getByPlaceholderText('2026-08-01').props.value).toBe('');
@@ -162,6 +168,64 @@ describe('AdminSchedulesScreen', () => {
       await firstTap;
       expect(screen.getByText('Time off added successfully.')).toBeTruthy();
       expect(mockMutateAsync).toHaveBeenCalledTimes(1);
+    });
+
+    describe('that would cancel bookings', () => {
+      const SAVE = 'Save time off and cancel bookings';
+      const WARNING = 'This time off cancels 2 bookings and queues an email to each customer.';
+
+      const review = async () => {
+        mockPreviewTimeOff.mockResolvedValue({ conflictCount: 2, conflictsRevision: 'rev-2' });
+        await render(<AdminSchedulesScreen />);
+        await fillDates();
+        await fireEvent.press(screen.getByText('Add Time-Off Record'));
+        await screen.findByText(WARNING);
+      };
+
+      it('saves only after the owner confirmed the reviewed cancellations', async () => {
+        mockMutateAsync.mockResolvedValue({});
+        await review();
+        await fireEvent.press(screen.getByText(SAVE));
+        expect(mockMutateAsync).not.toHaveBeenCalled();
+
+        await fireEvent.press(screen.getByText('Confirm these cancellations'));
+        await fireEvent.press(screen.getByText(SAVE));
+        expect(mockMutateAsync).toHaveBeenCalledWith({
+          barberId: 1,
+          data: {
+            startDate: '2026-09-01',
+            endDate: '2026-09-02',
+            reason: '',
+            expectedConflicts: 'rev-2',
+          },
+        });
+        expect(await screen.findByText('Time off added. 2 bookings cancelled.')).toBeTruthy();
+        expect(screen.queryByText(SAVE)).toBeNull();
+      });
+
+      it('asks for a new review when the server refuses, keeping the entry', async () => {
+        mockMutateAsync.mockRejectedValue(new Error('Review the affected bookings again.'));
+        await review();
+        await fireEvent.press(screen.getByText('Confirm these cancellations'));
+        await fireEvent.press(screen.getByText(SAVE));
+        expect(await screen.findByText('Review the affected bookings again.')).toBeTruthy();
+        expect(screen.queryByText(WARNING)).toBeNull();
+        expect(screen.getByText('Add Time-Off Record')).toBeTruthy();
+        expect(screen.getByPlaceholderText('2026-08-05').props.value).toBe('2026-09-02');
+      });
+
+      it('drops the review when the entry is edited', async () => {
+        await review();
+        await fireEvent.changeText(screen.getByPlaceholderText('2026-08-05'), '2026-09-09');
+        expect(screen.queryByText(WARNING)).toBeNull();
+        expect(screen.getByText('Add Time-Off Record')).toBeTruthy();
+      });
+
+      it('does not carry the review over to another barber', async () => {
+        await review();
+        await fireEvent.press(screen.getByText('Sara the Stylist'));
+        expect(screen.queryByText(WARNING)).toBeNull();
+      });
     });
   });
 

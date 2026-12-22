@@ -295,6 +295,11 @@
             "format": "date",
             "type": "string"
           },
+          "expectedConflicts": {
+            "maxLength": 64,
+            "minLength": 0,
+            "type": "string"
+          },
           "reason": {
             "maxLength": 255,
             "minLength": 0,
@@ -333,6 +338,55 @@
           "endDate",
           "id",
           "startDate"
+        ],
+        "type": "object"
+      },
+      "CalendarAppointmentResponse": {
+        "properties": {
+          "barberName": {
+            "type": "string"
+          },
+          "bookingDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "bookingTime": {
+            "type": "string"
+          },
+          "customerEmail": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "customerPhone": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "serviceType": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "APPROVED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "barberName",
+          "bookingDate",
+          "bookingTime",
+          "customerEmail",
+          "customerName",
+          "customerPhone",
+          "id",
+          "serviceType",
+          "status"
         ],
         "type": "object"
       },
@@ -535,6 +589,9 @@
       },
       "LoginResponse": {
         "properties": {
+          "emailVerified": {
+            "type": "boolean"
+          },
           "role": {
             "type": "string"
           },
@@ -543,6 +600,7 @@
           }
         },
         "required": [
+          "emailVerified",
           "role",
           "username"
         ],
@@ -552,6 +610,9 @@
         "properties": {
           "accessToken": {
             "type": "string"
+          },
+          "emailVerified": {
+            "type": "boolean"
           },
           "expiresIn": {
             "format": "int64",
@@ -572,6 +633,7 @@
         },
         "required": [
           "accessToken",
+          "emailVerified",
           "expiresIn",
           "role",
           "tokenType",
@@ -1061,6 +1123,19 @@
           "message"
         ],
         "type": "object"
+      },
+      "VerifyEmailRequest": {
+        "properties": {
+          "code": {
+            "maxLength": 16,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -1411,6 +1486,63 @@
         ]
       }
     },
+    "/api/v1/appointments/calendar": {
+      "get": {
+        "description": "Returns pending and approved bookings for an inclusive range of up to seven days.",
+        "operationId": "getCalendarAppointments",
+        "parameters": [
+          {
+            "description": "First calendar date (YYYY-MM-DD, inclusive)",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last calendar date (YYYY-MM-DD, inclusive)",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CalendarAppointmentResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Calendar bookings in date, time and ID order"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing, invalid or out-of-range calendar dates"
+          }
+        },
+        "summary": "List bookings that hold a slot on the owner's calendar",
+        "tags": [
+          "Barber Appointment Management System"
+        ]
+      }
+    },
     "/api/v1/appointments/events": {
       "get": {
         "operationId": "streamAppointmentEvents",
@@ -1620,7 +1752,7 @@
                 }
               }
             },
-            "description": "Invalid or mismatched email, declined booking, or booking already started"
+            "description": "Invalid email, declined booking, or booking already started"
           },
           "404": {
             "content": {
@@ -1630,7 +1762,7 @@
                 }
               }
             },
-            "description": "Appointment with given public ID not found"
+            "description": "Booking not found or verification failed (the same answer for both)"
           }
         },
         "security": [],
@@ -2192,7 +2324,7 @@
                 }
               }
             },
-            "description": "Account created successfully"
+            "description": "Registration received: the account was created, or the address already had one and its owner was e-mailed instead (the same answer either way)"
           },
           "400": {
             "content": {
@@ -2202,11 +2334,69 @@
                 }
               }
             },
-            "description": "Email already registered or invalid input"
+            "description": "Invalid input"
           }
         },
         "security": [],
         "summary": "Register a new customer account",
+        "tags": [
+          "Authentication Portal"
+        ]
+      }
+    },
+    "/api/v1/auth/verify-email": {
+      "post": {
+        "operationId": "verifyEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyEmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The address is verified (or already was)"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The code is wrong, expired or used up, or no code was requested (the same answer for all)"
+          }
+        },
+        "summary": "Verify the signed-in account's email address with the e-mailed 6-digit code",
+        "tags": [
+          "Authentication Portal"
+        ]
+      }
+    },
+    "/api/v1/auth/verify-email/resend": {
+      "post": {
+        "operationId": "resendVerificationCode",
+        "responses": {
+          "202": {
+            "description": "A new code is on its way (nothing is sent to a verified account)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A code was sent less than a minute ago, or the address had its 5 codes for the day"
+          }
+        },
+        "summary": "E-mail a new verification code to the signed-in account",
         "tags": [
           "Authentication Portal"
         ]
@@ -2506,6 +2696,7 @@
         ]
       },
       "post": {
+        "description": "If upcoming bookings would be cancelled, first preview this barber and date range. After confirming the cancellations, send the preview's conflictsRevision as expectedConflicts. A stale revision is refused, even if the range no longer contains any bookings.",
         "operationId": "addTimeOff",
         "parameters": [
           {
@@ -2559,9 +2750,82 @@
               }
             },
             "description": "Barber not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Booking cancellations not confirmed or preview changed"
           }
         },
         "summary": "Add time-off for a barber",
+        "tags": [
+          "Barber Management"
+        ]
+      }
+    },
+    "/api/v1/barbers/{barberId}/time-off/preview": {
+      "post": {
+        "operationId": "previewTimeOff",
+        "parameters": [
+          {
+            "description": "Barber database ID",
+            "in": "path",
+            "name": "barberId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BarberTimeOffRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchedulePreviewResponse"
+                }
+              }
+            },
+            "description": "Conflict count and revision"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid time-off data"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Barber not found"
+          }
+        },
+        "summary": "Preview the upcoming bookings a time-off period would cancel",
         "tags": [
           "Barber Management"
         ]
@@ -3458,7 +3722,7 @@
                 }
               }
             },
-            "description": "Appointment with given public ID not found"
+            "description": "Booking not found or verification failed (the same answer for both)"
           }
         },
         "security": [],

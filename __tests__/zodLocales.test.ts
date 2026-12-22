@@ -93,8 +93,8 @@ describe('zod locale namespace (metro/zodLocales.js)', () => {
       const schemas = require('@taskflow/schemas');
       const mini = require('zod/mini');
 
-      expect(schemas.loginResponseSchema.parse({ username: 'jane', role: 'ROLE_CUSTOMER' }))
-        .toEqual({ username: 'jane', role: 'ROLE_CUSTOMER' });
+      const account = { username: 'jane', role: 'ROLE_CUSTOMER', emailVerified: true };
+      expect(schemas.loginResponseSchema.parse(account)).toEqual(account);
       const bad = mini.string().check(mini.minLength(1, 'Name is required')).safeParse('');
       expect(bad.error?.issues[0]?.message).toBe('Name is required');
     });

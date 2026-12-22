@@ -87,6 +87,7 @@ jest.mock('../src/core/auth/useAuthStore', () => ({
   useAuthStore: () => ({
     username: mockUsername,
     logout: mockLogout,
+    emailVerified: true,
   }),
 }));
 
@@ -417,13 +418,13 @@ describe('CustomerPortalScreen', () => {
     await render(<CustomerPortalScreen />);
     await fireEvent.press(screen.getByText('Next'));
     expect(screen.getByText('Page 2 of 3')).toBeTruthy();
-    expect(mockHookArgs).toEqual([1, 10, { subscribed: true }]);
+    expect(mockHookArgs).toEqual([1, 10, { subscribed: true, enabled: true }]);
     await fireEvent.press(screen.getByText('Next'));
     expect(screen.getByText('Page 3 of 3')).toBeTruthy();
-    expect(mockHookArgs).toEqual([2, 10, { subscribed: true }]);
+    expect(mockHookArgs).toEqual([2, 10, { subscribed: true, enabled: true }]);
     expect(screen.getByText('Next').parent?.props.accessibilityState.disabled).toBe(true);
     await fireEvent.press(screen.getByText('Next'));
-    expect(mockHookArgs).toEqual([2, 10, { subscribed: true }]);
+    expect(mockHookArgs).toEqual([2, 10, { subscribed: true, enabled: true }]);
   });
 
   it('navigates to previous page on Prev press', async () => {
@@ -440,7 +441,7 @@ describe('CustomerPortalScreen', () => {
     await fireEvent.press(screen.getByText('Next'));
     await fireEvent.press(screen.getByText('Prev'));
     expect(screen.getByText('Page 1 of 3')).toBeTruthy();
-    expect(mockHookArgs).toEqual([0, 10, { subscribed: true }]);
+    expect(mockHookArgs).toEqual([0, 10, { subscribed: true, enabled: true }]);
   });
 
   it('does not show pagination when single page', async () => {
@@ -507,10 +508,10 @@ describe('CustomerPortalScreen', () => {
 
   it('subscribes only while the tab is focused', async () => {
     const { rerender } = await render(<CustomerPortalScreen />);
-    expect(mockHookArgs[2]).toEqual({ subscribed: true });
+    expect(mockHookArgs[2]).toEqual({ subscribed: true, enabled: true });
     mockIsFocused = false;
     await rerender(<CustomerPortalScreen />);
-    expect(mockHookArgs[2]).toEqual({ subscribed: false });
+    expect(mockHookArgs[2]).toEqual({ subscribed: false, enabled: true });
   });
 
   it('shows a spinner only for the cancelling row and disables other cancellations', async () => {

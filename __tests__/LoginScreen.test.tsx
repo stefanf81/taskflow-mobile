@@ -83,10 +83,10 @@ describe('LoginScreen', () => {
   });
 
   it('shows its own login failure, never an error another auth screen left in the store', async () => {
-    mockStoreError = 'Email already registered';
+    mockStoreError = 'Invalid request.';
     mockLoginFn.mockRejectedValueOnce(new Error('Invalid username or password'));
     await render(<LoginScreen />);
-    expect(screen.queryByText('Email already registered')).toBeNull();
+    expect(screen.queryByText('Invalid request.')).toBeNull();
 
     await act(async () => {
       fireEvent.changeText(screen.getByPlaceholderText('you@example.com'), 'admin');
@@ -99,7 +99,7 @@ describe('LoginScreen', () => {
     });
 
     expect(screen.getByText('Invalid username or password')).toBeTruthy();
-    expect(screen.queryByText('Email already registered')).toBeNull();
+    expect(screen.queryByText('Invalid request.')).toBeNull();
   });
 
   it('navigates to Register when register link is pressed', async () => {

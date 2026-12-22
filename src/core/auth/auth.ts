@@ -1,7 +1,7 @@
 import type { AxiosRequestConfig } from 'axios';
-import { apiClient, type SessionRequestOptions } from '../../api/client';
+import { apiClient, type RequestOptions, type SessionRequestOptions } from '../../api/client';
 import { storage } from '../../utils/storage';
-import { parseContract, parseRequest } from '../../api/contracts';
+import { parseContract, parseRequest, withEmailVerified } from '../../api/contracts';
 import { LoginRequest, LoginResponse, MobileLoginResponse, RegisterRequest } from '../../types/api';
 import {
   loginResponseSchema,
@@ -9,6 +9,7 @@ import {
   mobileLoginResponseSchema,
   registerResponseSchema,
   registerSchema,
+  verifyEmailSchema,
 } from '@taskflow/schemas';
 
 const LOGOUT_TIMEOUT_MS = 5000;
@@ -26,14 +27,32 @@ export const authApi = {
     );
     return parseContract(
       mobileLoginResponseSchema,
-      response.data,
+      withEmailVerified(response.data),
       'POST /api/v1/auth/mobile/login'
     );
   },
 
-  me: async (): Promise<LoginResponse> => {
-    const response = await apiClient.get<LoginResponse>('/api/v1/auth/me');
-    return parseContract(loginResponseSchema, response.data, 'GET /api/v1/auth/me');
+  me: async ({ signal }: RequestOptions = {}): Promise<LoginResponse> => {
+    const response = await apiClient.get<LoginResponse>('/api/v1/auth/me', { signal });
+    return parseContract(
+      loginResponseSchema,
+      withEmailVerified(response.data),
+      'GET /api/v1/auth/me',
+    );
+  },
+
+  /**
+   * Proves the signed-in account's address with the 6-digit code from the registration e-mail.
+   * Until then the customer appointment endpoints answer 403 (taskflow-enterprise ADR-025).
+   */
+  verifyEmail: async (code: string): Promise<void> => {
+    const payload = parseRequest(verifyEmailSchema, { code }, 'POST /api/v1/auth/verify-email');
+    await apiClient.post('/api/v1/auth/verify-email', payload);
+  },
+
+  /** E-mails a new code to the signed-in account (at most once a minute; 429 otherwise). */
+  resendVerificationCode: async (): Promise<void> => {
+    await apiClient.post('/api/v1/auth/verify-email/resend', null);
   },
 
   /**

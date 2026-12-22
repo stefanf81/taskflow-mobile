@@ -12,7 +12,25 @@ describe('authApi', () => {
       expiresIn: 3600,
       username: 'admin',
       role: 'ROLE_ADMIN',
+      emailVerified: true,
     });
+  });
+
+  // App and backend are released separately: sign-in must survive either order.
+  it.each([
+    ['an older backend that sends no emailVerified', {}, true],
+    ['an account that has not entered its code', { emailVerified: false }, false],
+  ])('reads %s', async (_case, extra, expected) => {
+    const account = { username: 'jane@example.com', role: 'ROLE_CUSTOMER', ...extra };
+    server.use(
+      http.post('*/api/v1/auth/mobile/login', () =>
+        HttpResponse.json({ accessToken: 'jwt', tokenType: 'Bearer', expiresIn: 60, ...account }),
+      ),
+      http.get('*/api/v1/auth/me', () => HttpResponse.json(account)),
+    );
+    const credentials = { username: 'jane@example.com', password: 'password123' };
+    expect((await authApi.login(credentials)).emailVerified).toBe(expected);
+    expect((await authApi.me()).emailVerified).toBe(expected);
   });
 
   it('propagates login errors', async () => {
@@ -22,7 +40,11 @@ describe('authApi', () => {
   });
 
   it('returns the server-confirmed current user', async () => {
-    await expect(authApi.me()).resolves.toEqual({ username: 'admin', role: 'ROLE_ADMIN' });
+    await expect(authApi.me()).resolves.toEqual({
+      username: 'admin',
+      role: 'ROLE_ADMIN',
+      emailVerified: true,
+    });
   });
 
   it('registers without requiring a cookie session', async () => {

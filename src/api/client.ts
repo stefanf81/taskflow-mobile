@@ -11,7 +11,7 @@ import {
   isTokenExpired,
 } from '../utils/session';
 import { mobileLoginResponseSchema } from '@taskflow/schemas';
-import { parseContract } from './contracts';
+import { parseContract, withEmailVerified } from './contracts';
 import type { LoginResponse } from '../types/api';
 
 const getBaseUrl = () => {
@@ -139,6 +139,7 @@ export interface RenewedSession {
   accessToken: string;
   username: string;
   role: LoginResponse['role'];
+  emailVerified: boolean;
 }
 
 let renewal: { epoch: number; promise: Promise<RenewedSession> } | null = null;
@@ -176,7 +177,7 @@ export function renewSessionWithIdentity(
         });
         const result = parseContract(
           mobileLoginResponseSchema,
-          response.data,
+          withEmailVerified(response.data),
           'POST /api/v1/auth/mobile/refresh',
         );
         if (!result.refreshToken) throw new SessionExpiredError();
@@ -186,7 +187,12 @@ export function renewSessionWithIdentity(
           refreshToken: result.refreshToken,
         });
         if (!stored || changed()) throw new SessionChangedError();
-        return { accessToken: result.accessToken, username: result.username, role: result.role };
+        return {
+          accessToken: result.accessToken,
+          username: result.username,
+          role: result.role,
+          emailVerified: result.emailVerified,
+        };
       } catch (error) {
         // A rejection (or any other failure) of a session that is gone says nothing about the
         // current one.
@@ -305,6 +311,13 @@ apiClient.interceptors.request.use(
   (error) => Promise.reject(error),
 );
 
+/** The endpoints under /api/v1/auth/ whose 401 means the bearer token itself was rejected. */
+const AUTHENTICATED_AUTH_PATHS: ReadonlySet<string> = new Set([
+  '/api/v1/auth/me',
+  '/api/v1/auth/verify-email',
+  '/api/v1/auth/verify-email/resend',
+]);
+
 // ---------------------------------------------------------------------------
 // Response interceptor — auto-logout on 401 (expired / invalid JWT)
 // ---------------------------------------------------------------------------
@@ -315,10 +328,10 @@ apiClient.interceptors.response.use(
       const url = error.config?.url || '';
       // Public calls carry no token, so a 401 there says nothing about the
       // session. Login/register failures must not destroy a valid session, and
-      // neither must a rejected logout. /me is different: a 401 proves the
-      // stored bearer token is invalid.
+      // neither must a rejected logout. /me and the e-mail verification are different: a 401
+      // proves the stored bearer token is invalid.
       const isPublic = isPublicEndpoint(error.config?.method, url);
-      if (!isPublic && (!url.startsWith('/api/v1/auth/') || url === '/api/v1/auth/me')) {
+      if (!isPublic && (!url.startsWith('/api/v1/auth/') || AUTHENTICATED_AUTH_PATHS.has(url))) {
         const config = error.config as SessionRequestConfig | undefined;
         const epoch = config?.sessionEpoch;
         // Sent under a session that a sign-in or sign-out has replaced: the 401 is about

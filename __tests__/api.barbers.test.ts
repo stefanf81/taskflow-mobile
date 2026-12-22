@@ -63,5 +63,13 @@ describe('barbersApi', () => {
       expect(mockedPost).toHaveBeenCalledWith('/api/v1/barbers/1/time-off', timeOffData);
       expect(result).toEqual({ id: 1, ...timeOffData });
     });
+
+    it('previews the affected bookings', async () => {
+      const timeOffData = { startDate: '2026-08-05', endDate: '2026-08-05', reason: '' };
+      const preview = { conflictCount: 2, conflictsRevision: 'rev' };
+      mockedPost.mockResolvedValueOnce({ data: preview });
+      await expect(barbersApi.previewTimeOff(1, timeOffData)).resolves.toEqual(preview);
+      expect(mockedPost).toHaveBeenCalledWith('/api/v1/barbers/1/time-off/preview', timeOffData);
+    });
   });
 });

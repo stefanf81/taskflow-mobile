@@ -30,6 +30,11 @@ interface AuthState {
   isBootstrapping: boolean;
   username: string | null;
   role: 'ROLE_ADMIN' | 'ROLE_CUSTOMER' | null;
+  /**
+   * Whether the account has proven its e-mail address. The customer appointment endpoints answer
+   * 403 until it has, so the portal asks for the code instead. Always true for an admin.
+   */
+  emailVerified: boolean;
   isOffline: boolean;
   /**
    * True when the saved sign-in could not even be read (Keychain/Keystore error), as opposed to
@@ -47,6 +52,8 @@ interface AuthState {
   checkAuth: () => Promise<void>;
   /** Drops the saved sign-in and continues as a guest (escape hatch for unreadable storage). */
   resetSavedSession: () => Promise<void>;
+  /** What the server last said about the address of the signed-in account. */
+  setEmailVerified: (emailVerified: boolean) => void;
   clearError: () => void;
   clearSessionNotice: () => void;
 }
@@ -55,6 +62,7 @@ const SIGNED_OUT = {
   isAuthenticated: false,
   username: null,
   role: null,
+  emailVerified: false,
   isOffline: false,
   storageUnavailable: false,
 } as const;
@@ -75,6 +83,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   isBootstrapping: true,
   username: null,
   role: null,
+  emailVerified: false,
   isOffline: false,
   storageUnavailable: false,
   error: null,
@@ -97,6 +106,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         isBootstrapping: false,
         username: res.username,
         role: res.role,
+        emailVerified: res.emailVerified,
         isOffline: false,
         storageUnavailable: false,
         error: null,
@@ -261,6 +271,7 @@ export const useAuthStore = create<AuthState>((set) => ({
           isBootstrapping: false,
           username: res.username,
           role: res.role,
+          emailVerified: res.emailVerified,
           isOffline: false,
           error: null,
         });
@@ -322,6 +333,9 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ ...SIGNED_OUT, isBootstrapping: false, error: null, sessionNotice: null });
   },
 
+  // Ignored once the user signed out while the answer was on its way.
+  setEmailVerified: (emailVerified) =>
+    set((state) => (state.isAuthenticated ? { emailVerified } : state)),
   clearError: () => set({ error: null }),
   clearSessionNotice: () => set({ sessionNotice: null }),
 }));

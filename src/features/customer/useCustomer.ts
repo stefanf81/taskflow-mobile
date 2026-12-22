@@ -1,20 +1,32 @@
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { customerApi } from './customer';
+import { useAuthStore } from '../../core/auth/useAuthStore';
+import { getHttpStatus } from '../../utils/errors';
 import { invalidateBookingQueries, queryKeys, updateCachedBooking } from '../../query/queryKeys';
 
 export const useCustomerAppointments = (
   page = 0,
   size = 10,
-  { subscribed = true }: { subscribed?: boolean } = {},
+  { subscribed = true, enabled = true }: { subscribed?: boolean; enabled?: boolean } = {},
 ) => {
   return useQuery({
     queryKey: queryKeys.customerAppointments.page(page, size),
-    queryFn: ({ signal }) => customerApi.getAppointments(page, size, { signal }),
+    queryFn: async ({ signal }) => {
+      try {
+        return await customerApi.getAppointments(page, size, { signal });
+      } catch (error) {
+        // 403: the address is not verified after all. The session was restored before the backend
+        // asked for a code. The portal then shows the code form and this query is disabled.
+        if (getHttpStatus(error) === 403) useAuthStore.getState().setEmailVerified(false);
+        throw error;
+      }
+    },
     staleTime: 10000,
     // Keep the current page on screen while the next one loads.
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: true,
     subscribed,
+    enabled,
   });
 };
 

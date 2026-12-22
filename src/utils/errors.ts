@@ -40,7 +40,8 @@ export function getRetryAfterSeconds(err: unknown, now: number = Date.now()): nu
 /**
  * Best user-facing message for a failed API call.
  *
- * - 429: "Too many attempts, try again in N s" (from Retry-After when present)
+ * - 429: "Too many attempts, try again in N s" from Retry-After (the rate limiter sends it);
+ *   without one the server's own message ("A code was sent less than a minute ago. ...")
  * - otherwise the server `{ message }` when provided (booking rule violations,
  *   409 conflicts, 400 unknown barber, ...)
  * - 503 without a body: a "temporarily unavailable" hint
@@ -59,9 +60,8 @@ export function getApiErrorMessage(err: unknown, fallback: string): string {
 
   if (status === 429) {
     const seconds = getRetryAfterSeconds(err);
-    return seconds !== null
-      ? `Too many attempts, try again in ${seconds} s`
-      : 'Too many attempts, try again later';
+    if (seconds !== null) return `Too many attempts, try again in ${seconds} s`;
+    return apiErrorMessage(http?.response?.data) || 'Too many attempts, try again later';
   }
 
   const serverMessage = apiErrorMessage(http?.response?.data);

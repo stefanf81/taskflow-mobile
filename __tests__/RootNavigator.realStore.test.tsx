@@ -221,14 +221,14 @@ describe('RootNavigator with the real auth store (MOB-1)', () => {
     const createButtons = screen.getAllByText('Create Account');
     await fireEvent.press(createButtons[createButtons.length - 1]!);
 
-    expect(await screen.findByText('Account Registered Successfully!')).toBeTruthy();
+    expect(await screen.findByText('Registration Received!')).toBeTruthy();
     expect(screen.queryByText('GUEST HOME')).toBeNull();
   });
 
   it('shows the server error after a failed registration without leaving the screen', async () => {
     server.use(
       http.post('*/api/v1/auth/register', () =>
-        HttpResponse.json({ message: 'Email already registered' }, { status: 409 }),
+        HttpResponse.json({ message: 'Invalid request.' }, { status: 400 }),
       ),
     );
     await render(<RootNavigator />);
@@ -243,7 +243,7 @@ describe('RootNavigator with the real auth store (MOB-1)', () => {
     const createButtons = screen.getAllByText('Create Account');
     await fireEvent.press(createButtons[createButtons.length - 1]!);
 
-    expect(await screen.findByText('Email already registered')).toBeTruthy();
+    expect(await screen.findByText('Invalid request.')).toBeTruthy();
     expect(screen.getByText('Create Customer Account')).toBeTruthy();
     expect(screen.queryByText('GUEST HOME')).toBeNull();
   });

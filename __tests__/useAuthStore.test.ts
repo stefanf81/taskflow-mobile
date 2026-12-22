@@ -192,7 +192,7 @@ describe('useAuthStore', () => {
 
     it('surfaces registration errors', async () => {
       (authApi.register as jest.Mock).mockRejectedValueOnce({
-        response: { status: 409, data: { message: 'Email already registered' } },
+        response: { status: 400, data: { message: 'Invalid request.' } },
       });
       await expect(
         useAuthStore.getState().register({
@@ -201,8 +201,8 @@ describe('useAuthStore', () => {
           password: 'password1',
           phone: '+1',
         }),
-      ).rejects.toThrow('Email already registered');
-      expect(useAuthStore.getState().error).toBe('Email already registered');
+      ).rejects.toThrow('Invalid request.');
+      expect(useAuthStore.getState().error).toBe('Invalid request.');
     });
   });
 
