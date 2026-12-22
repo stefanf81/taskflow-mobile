@@ -17,7 +17,7 @@ const mockNavigate = jest.fn();
 const mockDispatch = jest.fn();
 const mockSetParams = jest.fn();
 let mockRouteNames: string[];
-let mockRouteParams: Record<string, string | undefined> | undefined;
+let mockRouteParams: Record<string, unknown> | undefined;
 let mockNavListeners: Record<string, Array<() => void>>;
 // A stable navigation object, like the real one (effects depend on it).
 const mockNavigation = {
@@ -1042,6 +1042,55 @@ describe('BookingScreen wizard behaviour', () => {
     await fireEvent.press(getByText('Continue to Stylist'));
     await fireEvent.press(getByText('Continue'));
     await fireEvent.press(getByText('Continue'));
+    expect(getByText('Classic Haircut')).toBeTruthy();
+  });
+
+  // ============ LOOKBOOK PICKS (web: BookingStore.selectLookbookStyle) ============
+  const FADE = { serviceId: 2, serviceName: 'Modern Skin Fade', category: 'hair' };
+  const catalogService = (id: number, name: string, category: string) => ({
+    id, name, category, price: 50, durationMinutes: 30, description: 'x',
+  });
+
+  it('books the renamed service of a lookbook card, once the catalog has loaded', async () => {
+    mockCatalogStatus = { isLoading: true, isError: false };
+    mockCatalogData = [catalogService(9, 'Aqua Facial', 'spa'), catalogService(2, 'Signature Fade', 'hair')];
+    mockRouteParams = { lookbookStyle: FADE };
+    const { getByText, queryByText, rerender } = await render(<BookingScreen />);
+    expect(queryByText(/is not available right now/)).toBeNull(); // not known yet
+
+    mockCatalogStatus = { isLoading: false, isError: false };
+    await rerender(<BookingScreen />);
+    expect(queryByText(/is not available right now/)).toBeNull();
+    await fireEvent.press(getByText('Continue to Stylist'));
+    await fireEvent.press(getByText('Continue'));
+    await fireEvent.press(getByText('Continue'));
+    expect(getByText('Signature Fade')).toBeTruthy(); // summary treatment
+  });
+
+  it('says so when a lookbook card’s service is gone, and offers its category', async () => {
+    mockCatalogData = [catalogService(9, 'Aqua Facial', 'spa'), catalogService(8, 'Buzz Cut', 'Hair')];
+    mockRouteParams = { lookbookStyle: FADE };
+    const { getByText, queryByText } = await render(<BookingScreen />);
+    expect(
+      getByText('Modern Skin Fade is not available right now. Please choose a service from the list.'),
+    ).toBeTruthy();
+    expect(getByText('Buzz Cut')).toBeTruthy();
+    expect(queryByText('Aqua Facial')).toBeNull();
+    // The preselected first service is hidden by the filter, so it is named.
+    expect(getByText('Selected: Aqua Facial')).toBeTruthy();
+
+    await fireEvent.press(getByText('Buzz Cut'));
+    expect(queryByText(/^Selected:/)).toBeNull();
+  });
+
+  it('offers a tab for a category the owner added', async () => {
+    mockCatalogData = [catalogService(1, 'Classic Haircut', 'Hair'), catalogService(9, 'Aqua Facial', 'spa')];
+    const { getByText, queryByText } = await render(<BookingScreen />);
+    expect(queryByText('Combos')).toBeNull(); // no such service
+    await fireEvent.press(getByText('Spa'));
+    expect(getByText('Aqua Facial')).toBeTruthy();
+    expect(queryByText('Classic Haircut')).toBeNull();
+    await fireEvent.press(getByText('Haircuts'));
     expect(getByText('Classic Haircut')).toBeTruthy();
   });
 });

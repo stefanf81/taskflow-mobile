@@ -22,19 +22,15 @@ import { ErrorState } from '../../components/common/ErrorState';
 import { ErrorMessage } from '../../components/common/ErrorMessage';
 import { useCatalog } from '../../core/catalog/useCatalog';
 import { filterServices } from '../booking/bookingWizard';
+import {
+  activeCategory,
+  ALL_CATEGORIES,
+  categoryLabel,
+  categoryOptions,
+} from '../booking/serviceCategories';
 import { GuestTabParamList, RootStackParamList } from '../../types/navigation';
 import { colors } from '../../theme/colors';
 import { formatUsd } from '@taskflow/domain';
-
-// Backend category values (V5__create_service_catalog.sql): hair | beard | combo
-const CATEGORIES = ['all', 'hair', 'beard', 'combo'];
-
-const CATEGORY_LABELS: Record<string, string> = {
-  all: 'All Services',
-  hair: 'Haircuts',
-  beard: 'Beards & Shaves',
-  combo: 'Combos',
-};
 
 type CatalogNavProp = CompositeNavigationProp<
   BottomTabNavigationProp<GuestTabParamList, 'Catalog'>,
@@ -66,11 +62,13 @@ export const CatalogScreen: React.FC = () => {
   const { data, isLoading, isError, refetch } = useCatalog();
   const services = data ?? [];
 
-  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [selectedCategory, setSelectedCategory] = useState(ALL_CATEGORIES);
   const [searchQuery, setSearchQuery] = useState('');
 
+  const categories = categoryOptions(services, 'All Services');
+  const currentCategory = activeCategory(categories, selectedCategory);
   // The wizard's own filter: it trims the query, so "fade " still finds the fade.
-  const filteredServices = filterServices(services, selectedCategory, searchQuery);
+  const filteredServices = filterServices(services, currentCategory, searchQuery);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -95,18 +93,17 @@ export const CatalogScreen: React.FC = () => {
           showsHorizontalScrollIndicator={false}
           style={styles.categoryScroll}
         >
-          {CATEGORIES.map((cat) => {
-            const isSel = selectedCategory === cat;
-            const displayLabel = CATEGORY_LABELS[cat] ?? cat;
+          {categories.map(({ value, label }) => {
+            const isSel = currentCategory === value;
 
             return (
               <TouchableOpacity
-                key={cat}
+                key={value}
                 style={[styles.categoryChip, isSel && styles.categoryChipSelected]}
-                onPress={() => setSelectedCategory(cat)}
+                onPress={() => setSelectedCategory(value)}
               >
                 <Text style={[styles.categoryText, isSel && styles.categoryTextSelected]}>
-                  {displayLabel}
+                  {label}
                 </Text>
               </TouchableOpacity>
             );
@@ -140,7 +137,7 @@ export const CatalogScreen: React.FC = () => {
                     <Text style={styles.serviceName}>{item.name}</Text>
                     <View style={styles.badge}>
                       <Text style={styles.badgeText}>
-                        {CATEGORY_LABELS[item.category] ?? item.category}
+                        {categoryLabel(item.category)}
                       </Text>
                     </View>
                   </View>

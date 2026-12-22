@@ -45,8 +45,11 @@ export const AdminCalendarScreen: React.FC = () => {
   const { timeZone } = useShopInfo();
   const now = useNow(60_000, timeZone);
   const [view, setView] = useState<CalendarView>('day');
-  // The day (or a day of the week) shown; starts at today in the shop's calendar.
-  const [anchor, setAnchor] = useState(() => toLocalDateString(now));
+  // The day (or a day of the week) the owner moved to. Until then (null) the calendar shows today
+  // in the shop's time zone, so it moves on at midnight.
+  const today = toLocalDateString(now);
+  const [chosenDate, setChosenDate] = useState<string | null>(null);
+  const anchor = chosenDate ?? today;
   const [barber, setBarber] = useState<string | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
 
@@ -63,13 +66,23 @@ export const AdminCalendarScreen: React.FC = () => {
   // A chosen barber who is no longer listed (their last booking here was cancelled): show all.
   const activeBarber = barber !== null && barberNames.includes(barber) ? barber : null;
   const agenda = buildAgenda(data ?? [], datesOf(range), activeBarber);
+  // An opened booking that left the view (another day, denied, filtered out) is closed for good:
+  // it would open again by itself once back on screen. While a range loads nothing is known yet.
+  if (
+    openId !== null &&
+    data !== undefined &&
+    !agenda.some((day) => day.items.some((item) => item.id === openId))
+  ) {
+    setOpenId(null);
+  }
   const count = agenda.reduce((sum, day) => sum + day.items.length, 0);
   const title =
     view === 'day'
       ? format(range.from, DAY_TITLE)
       : `${format(range.from, SHORT_DATE)} – ${format(range.to, SHORT_DATE)}, ${range.to.slice(0, 4)}`;
 
-  const move = (direction: 1 | -1) => setAnchor((date) => shiftDate(date, direction * stepOf(view)));
+  const move = (direction: 1 | -1) =>
+    setChosenDate((date) => shiftDate(date ?? today, direction * stepOf(view)));
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -87,7 +100,7 @@ export const AdminCalendarScreen: React.FC = () => {
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.todayBtn}
-            onPress={() => setAnchor(toLocalDateString(now))}
+            onPress={() => setChosenDate(null)}
             accessibilityLabel="Today"
           >
             <Text style={styles.todayText}>Today</Text>

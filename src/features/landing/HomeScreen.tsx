@@ -61,7 +61,7 @@ export const HomeScreen: React.FC = () => {
           subtitle="Explore signature cuts, razor shaves, and tapers"
         >
           <LookbookGallery
-            onSelectStyle={(item) => book({ preselectedService: item.serviceName })}
+            onSelectStyle={(item) => book({ lookbookStyle: item.style })}
           />
         </HomeSection>
 

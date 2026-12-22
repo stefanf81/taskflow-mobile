@@ -40,6 +40,8 @@ export const queryKeys = {
     all: ['busySlots'] as const,
     forDay: (barberName: string, bookingDate: string, serviceType: string) =>
       ['busySlots', barberName, bookingDate, serviceType] as const,
+    /** Every day asked for one booking's move. */
+    moves: (publicId: string) => ['busySlots', 'move', publicId] as const,
     /** What one booking can move to (the guest's email is part of the question). */
     forMove: (publicId: string, bookingDate: string, email: string) =>
       ['busySlots', 'move', publicId, bookingDate, email] as const,
@@ -70,6 +72,19 @@ export function invalidateBookingQueries(
     // Marked stale only: each reloads when it is next shown.
     queryClient.invalidateQueries({ queryKey: queryKeys.busySlots.all, refetchType: 'none' });
   }
+}
+
+/**
+ * A refused booking most often means its slot was taken since the free slots were loaded. Asks for
+ * them again, or the picker keeps offering that slot and every retry fails the same way.
+ */
+export function recheckBusySlots(queryClient: QueryClient): void {
+  queryClient.invalidateQueries({ queryKey: queryKeys.busySlots.all });
+}
+
+/** The same after a refused move: the open picker asks for the booking's day again. */
+export function recheckMoveSlots(queryClient: QueryClient, publicId: string): void {
+  queryClient.invalidateQueries({ queryKey: queryKeys.busySlots.moves(publicId) });
 }
 
 /** One booking, by its database id (admin endpoints) or its public id (customer endpoints). */

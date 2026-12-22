@@ -1,6 +1,7 @@
 import React from 'react';
-import { render, fireEvent, screen } from '@testing-library/react-native';
-import { freezeDate, restoreClock } from '../test/fakeClock';
+import { AppState } from 'react-native';
+import { act, render, fireEvent, screen } from '@testing-library/react-native';
+import { freezeDate, moveClockTo, restoreClock } from '../test/fakeClock';
 
 let mockRange: { from: string; to: string } | null = null;
 let mockData: any[] | undefined;
@@ -85,6 +86,66 @@ describe('AdminCalendarScreen', () => {
 
     await fireEvent.press(screen.getByLabelText('Today'));
     expect(mockRange).toEqual({ from: '2026-11-23', to: '2026-11-29' });
+  });
+
+  describe('left open past midnight', () => {
+    let foreground: () => Promise<void>;
+    beforeEach(() => {
+      const listeners: ((state: string) => void)[] = [];
+      jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, listener: never) => {
+        listeners.push(listener);
+        return { remove: () => undefined };
+      }) as never);
+      foreground = () => act(async () => listeners.forEach((listener) => listener('active')));
+    });
+    // Not mockRestore: it would drop the React Native preset's own mock too.
+    afterEach(() => {
+      jest.mocked(AppState.addEventListener).mockImplementation(() => ({ remove: () => undefined }) as never);
+    });
+
+    it('moves on to the new day', async () => {
+      await render(<AdminCalendarScreen />);
+      moveClockTo('2026-11-25T12:00:00Z');
+      await foreground();
+      expect(mockRange).toEqual({ from: '2026-11-25', to: '2026-11-25' });
+    });
+
+    it('keeps a day the owner chose, until Today', async () => {
+      await render(<AdminCalendarScreen />);
+      await fireEvent.press(screen.getByLabelText('Next day'));
+      await fireEvent.press(screen.getByLabelText('Next day'));
+      moveClockTo('2026-11-25T12:00:00Z');
+      await foreground();
+      expect(mockRange).toEqual({ from: '2026-11-26', to: '2026-11-26' });
+
+      await fireEvent.press(screen.getByLabelText('Today'));
+      expect(mockRange).toEqual({ from: '2026-11-25', to: '2026-11-25' });
+    });
+  });
+
+  it('forgets an opened booking once it is off the calendar', async () => {
+    await render(<AdminCalendarScreen />);
+    await fireEvent.press(screen.getByText('Customer 2'));
+    expect(screen.getByText('Approve')).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText('Next day'));
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+    expect(screen.getByText('Customer 2')).toBeTruthy();
+    expect(screen.queryByText('Approve')).toBeNull();
+  });
+
+  it('keeps a booking open while the week it belongs to loads', async () => {
+    const { rerender } = await render(<AdminCalendarScreen />);
+    await fireEvent.press(screen.getByText('Customer 2'));
+
+    const loaded = mockData;
+    mockData = undefined;
+    mockIsLoading = true;
+    await fireEvent.press(screen.getByLabelText('Week view'));
+    mockData = loaded;
+    mockIsLoading = false;
+    await rerender(<AdminCalendarScreen />);
+    expect(screen.getByText('Approve')).toBeTruthy();
   });
 
   it('narrows to one barber', async () => {

@@ -4,13 +4,19 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { colors } from '../../theme/colors';
+import type { LookbookStyle } from '../../types/navigation';
 
 interface LookbookItem {
   id: string;
   title: string;
+  /** The badge on the card. */
   category: string;
-  /** Catalog service name to preselect in the booking wizard. */
-  serviceName: string;
+  /**
+   * The catalog service the card books, by the id and name the seed migration
+   * (V5__create_service_catalog.sql) gave it. The owner can rename or replace services: see
+   * `findLookbookService`.
+   */
+  style: LookbookStyle;
   description: string;
 }
 
@@ -19,28 +25,28 @@ const LOOKBOOK_DATA: LookbookItem[] = [
     id: '1',
     title: 'Executive Pompadour & Beard Trim',
     category: 'Haircuts',
-    serviceName: 'Classic Haircut',
+    style: { serviceId: 1, serviceName: 'Classic Haircut', category: 'hair' },
     description: 'Precision scissor work with textured volume and sharp razor-defined beard lines.',
   },
   {
     id: '2',
     title: 'Zero Skin Fade & Textured Crop',
     category: 'Haircuts',
-    serviceName: 'Modern Skin Fade',
+    style: { serviceId: 2, serviceName: 'Modern Skin Fade', category: 'hair' },
     description: 'High skin fade transitioning seamlessly into a blunt forward-fringe texture.',
   },
   {
     id: '3',
     title: 'Hot Towel Royal Razor Shave',
     category: 'Shaves',
-    serviceName: 'Beard Trim & Shave',
+    style: { serviceId: 3, serviceName: 'Beard Trim & Shave', category: 'beard' },
     description: 'Traditional 3-stage hot towel wrap followed by straight razor smooth finish.',
   },
   {
     id: '4',
     title: 'Classic Taper Fade & Lineup',
     category: 'Haircuts',
-    serviceName: 'Classic Haircut',
+    style: { serviceId: 1, serviceName: 'Classic Haircut', category: 'hair' },
     description: 'Subtle temple taper fade with crisp edge-up for a clean professional aesthetic.',
   },
 ];
@@ -67,7 +73,7 @@ export const LookbookGallery: React.FC<LookbookGalleryProps> = ({ onSelectStyle 
 
           <View style={styles.content}>
             <Text style={styles.title}>{item.title}</Text>
-            <Text style={styles.barber}>{item.serviceName}</Text>
+            <Text style={styles.barber}>{item.style.serviceName}</Text>
             <Text style={styles.description}>{item.description}</Text>
 
             {onSelectStyle && (
