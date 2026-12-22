@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,7 +8,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Card } from '../../components/common/Card';
-import { Input } from '../../components/common/Input';
 import { Button } from '../../components/common/Button';
 import { ErrorMessage } from '../../components/common/ErrorMessage';
 import { ErrorState } from '../../components/common/ErrorState';
@@ -16,13 +15,12 @@ import { LoadingIndicator } from '../../components/common/LoadingIndicator';
 import {
   useAdminBarbers,
   useBarberTimeOff,
-  useAddTimeOff,
   useBarberSchedule,
 } from '../../core/barbers/useBarbers';
 import { AddBarberCard } from './AddBarberCard';
+import { AddTimeOffCard } from './AddTimeOffCard';
 import { WeeklyHoursEditor } from './WeeklyHoursEditor';
 import { colors } from '../../theme/colors';
-import { getApiErrorMessage } from '../../utils/errors';
 
 export const AdminSchedulesScreen: React.FC = () => {
   const {
@@ -41,55 +39,15 @@ export const AdminSchedulesScreen: React.FC = () => {
     refetch: refetchTimeOff,
   } = useBarberTimeOff(selectedBarberId);
   const timeOffs = timeOffData ?? [];
-  const addTimeOffMutation = useAddTimeOff();
-  // `isPending` lags a render behind the tap, so a second tap could send the time off twice.
-  const addingTimeOff = useRef(false);
   const schedule = useBarberSchedule(selectedBarberId);
   // Messages of the barber and weekly-hours actions (they outlive the editor's remount).
   const [staffMessage, setStaffMessage] = useState<{ error?: string; success?: string }>({});
-
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
-  const [reason, setReason] = useState('');
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (barbers.length > 0 && selectedBarberId === null) {
       setSelectedBarberId(barbers[0].id);
     }
   }, [barbers]);
-
-  const handleAddTimeOff = async () => {
-    if (!selectedBarberId || addingTimeOff.current) return;
-    if (!startDate.trim() || !endDate.trim()) {
-      setError('Start date and end date are required.');
-      return;
-    }
-
-    addingTimeOff.current = true;
-    setError(null);
-    setStaffMessage({});
-    // No `finally`: the React Compiler cannot compile one, so each branch releases the lock.
-    try {
-      await addTimeOffMutation.mutateAsync({
-        barberId: selectedBarberId,
-        data: {
-          startDate: startDate.trim(),
-          endDate: endDate.trim(),
-          reason: reason.trim(),
-        },
-      });
-    } catch (err: unknown) {
-      addingTimeOff.current = false;
-      setError(getApiErrorMessage(err, 'Failed to record time-off.'));
-      return;
-    }
-    addingTimeOff.current = false;
-    setStartDate('');
-    setEndDate('');
-    setReason('');
-    setStaffMessage({ success: 'Time off added successfully.' });
-  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -196,40 +154,7 @@ export const AdminSchedulesScreen: React.FC = () => {
               ))
             )}
 
-            {/* Add Time Off Form */}
-            <Card style={styles.formCard} variant="goldBorder">
-              <Text style={styles.formTitle}>Schedule New Time-Off</Text>
-              <ErrorMessage message={error || ''} />
-
-              <Input
-                label="Start Date (YYYY-MM-DD) *"
-                placeholder="2026-08-01"
-                value={startDate}
-                onChangeText={setStartDate}
-              />
-
-              <Input
-                label="End Date (YYYY-MM-DD) *"
-                placeholder="2026-08-05"
-                value={endDate}
-                onChangeText={setEndDate}
-              />
-
-              <Input
-                label="Reason / Notes"
-                placeholder="Annual leave, illness, or workshop"
-                value={reason}
-                onChangeText={setReason}
-              />
-
-              <Button
-                title="Add Time-Off Record"
-                variant="primary"
-                loading={addTimeOffMutation.isPending}
-                onPress={handleAddTimeOff}
-                style={{ marginTop: 8 }}
-              />
-            </Card>
+            <AddTimeOffCard barberId={selectedBarberId} onMessage={setStaffMessage} />
 
             <AddBarberCard
               onCreated={(barber) => setSelectedBarberId(barber.id)}
@@ -319,16 +244,6 @@ const styles = StyleSheet.create({
     color: colors.text.secondary,
     fontSize: 12,
     marginTop: 4,
-  },
-  formCard: {
-    marginTop: 16,
-    padding: 16,
-  },
-  formTitle: {
-    color: colors.gold.main,
-    fontSize: 16,
-    fontWeight: '700',
-    marginBottom: 12,
   },
   success: {
     color: colors.status.approved,

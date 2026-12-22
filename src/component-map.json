@@ -159,6 +159,11 @@
         "web": "frontend/src/app/features/admin/schedules/admin-schedules-tab.html",
         "mobile": "src/features/admin/AddBarberCard.tsx"
       },
+      "addTimeOff": {
+        "web": "frontend/src/app/features/admin/schedules/admin-schedules-tab.html",
+        "mobile": "src/features/admin/AddTimeOffCard.tsx",
+        "notes": "Both preview the time off first and ask for confirmation when it would cancel bookings."
+      },
       "referenceDataRefresh": {
         "web": "frontend/src/app/core/reference-data-events.ts",
         "mobile": "src/core/barbers/useBarbers.ts"

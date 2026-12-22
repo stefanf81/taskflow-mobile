@@ -30,6 +30,13 @@ export const useBarberTimeOff = (barberId: number | null) => {
   });
 };
 
+/** Counts the bookings a time off would cancel; the owner confirms them before it is saved. */
+export const usePreviewTimeOff = () =>
+  useMutation({
+    mutationFn: ({ barberId, data }: { barberId: number; data: BarberTimeOffRequest }) =>
+      barbersApi.previewTimeOff(barberId, data),
+  });
+
 export const useAddTimeOff = () => {
   const queryClient = useQueryClient();
   return useMutation({

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, Switch, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, Switch, StyleSheet } from 'react-native';
 import { Card } from '../../components/common/Card';
 import { Input } from '../../components/common/Input';
 import { Button } from '../../components/common/Button';
@@ -7,6 +7,7 @@ import { usePreviewBarberSchedule, useUpdateBarberSchedule } from '../../core/ba
 import type { BarberScheduleResponse, ScheduleDay, SchedulePreviewResponse } from '../../types/api';
 import { colors } from '../../theme/colors';
 import { getApiErrorMessage } from '../../utils/errors';
+import { ConfirmCheckbox } from './ConfirmCheckbox';
 
 interface DayDraft {
   dayOfWeek: number;
@@ -180,17 +181,11 @@ export const WeeklyHoursEditor: React.FC<WeeklyHoursEditorProps> = ({
                 {currentPreview.conflictCount} upcoming booking(s) fall outside the new hours. Saving
                 cancels them and queues an email to each customer.
               </Text>
-              <TouchableOpacity
-                style={styles.confirmRow}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: confirmCancel }}
-                onPress={() => setConfirmCancel(!confirmCancel)}
-              >
-                <View style={[styles.checkbox, confirmCancel && styles.checkboxOn]} />
-                <Text style={styles.confirmText}>
-                  Cancel these {currentPreview.conflictCount} booking(s)
-                </Text>
-              </TouchableOpacity>
+              <ConfirmCheckbox
+                label={`Cancel these ${currentPreview.conflictCount} booking(s)`}
+                checked={confirmCancel}
+                onChange={setConfirmCancel}
+              />
             </>
           )}
           <Button
@@ -295,26 +290,6 @@ const styles = StyleSheet.create({
   },
   warning: {
     color: colors.status.pending,
-    fontSize: 12,
-  },
-  confirmRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 10,
-  },
-  checkbox: {
-    width: 18,
-    height: 18,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: colors.gold.main,
-  },
-  checkboxOn: {
-    backgroundColor: colors.gold.main,
-  },
-  confirmText: {
-    color: colors.text.primary,
     fontSize: 12,
   },
   button: {

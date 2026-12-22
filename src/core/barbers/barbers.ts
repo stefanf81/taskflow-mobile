@@ -52,6 +52,27 @@ export const barbersApi = {
     );
   },
 
+  /** Counts the bookings a time off would cancel; writes nothing. */
+  previewTimeOff: async (
+    barberId: number,
+    data: BarberTimeOffRequest,
+  ): Promise<SchedulePreviewResponse> => {
+    const payload = parseRequest(
+      barberTimeOffSchema,
+      data,
+      'POST /api/v1/barbers/{id}/time-off/preview',
+    );
+    const response = await apiClient.post<SchedulePreviewResponse>(
+      `/api/v1/barbers/${barberId}/time-off/preview`,
+      payload,
+    );
+    return parseContract(
+      schedulePreviewResponseSchema,
+      response.data,
+      'POST /api/v1/barbers/{id}/time-off/preview',
+    );
+  },
+
   addTimeOff: async (barberId: number, data: BarberTimeOffRequest): Promise<BarberTimeOff> => {
     const payload = parseRequest(
       barberTimeOffSchema,
