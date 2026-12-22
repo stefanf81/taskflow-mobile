@@ -18,7 +18,7 @@
       "feature": "Lookbook & Style Showcase",
       "webComponent": "frontend/src/app/features/landing/lookbook/lookbook.ts",
       "webHandOff": "frontend/src/app/features/booking/lookbook-selection.ts",
-      "notes": "A card names its seeded catalog service (id, name, category). Web hands it over on LookbookSelectionBus, mobile as the booking route's `lookbookStyle` param; both match the id, then the name, and otherwise say so and offer the category (web: BookingStore.selectLookbookStyle, mobile: findLookbookService in bookingWizard.ts). Web moves on to the stylist step, mobile stays on the treatment step.",
+      "notes": "A card names its seeded catalog service (id, name, category). Web hands it over on LookbookSelectionBus, mobile as the booking route's `lookbookStyle` param; both match the id, then the name, and otherwise say so and offer the category (web: BookingStore.selectLookbookStyle, mobile: findLookbookService in bookingWizard.ts). A match moves on to the stylist step.",
       "mobileComponent": "src/features/landing/LookbookScreen.tsx",
       "mobileSubComponent": "src/features/landing/LookbookGallery.tsx"
     },

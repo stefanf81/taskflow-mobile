@@ -1051,20 +1051,44 @@ describe('BookingScreen wizard behaviour', () => {
     id, name, category, price: 50, durationMinutes: 30, description: 'x',
   });
 
-  it('books the renamed service of a lookbook card, once the catalog has loaded', async () => {
+  it('books the renamed service of a lookbook card and moves on to the stylist, once the catalog has loaded', async () => {
     mockCatalogStatus = { isLoading: true, isError: false };
     mockCatalogData = [catalogService(9, 'Aqua Facial', 'spa'), catalogService(2, 'Signature Fade', 'hair')];
     mockRouteParams = { lookbookStyle: FADE };
-    const { getByText, queryByText, rerender } = await render(<BookingScreen />);
-    expect(queryByText(/is not available right now/)).toBeNull(); // not known yet
+    const { getByText, getByLabelText, queryByText, rerender } = await render(<BookingScreen />);
+    // Not known yet: neither refused nor chosen.
+    expect(queryByText(/is not available right now/)).toBeNull();
+    expect(queryByText(/Lookbook Style selected/)).toBeNull();
 
     mockCatalogStatus = { isLoading: false, isError: false };
     await rerender(<BookingScreen />);
     expect(queryByText(/is not available right now/)).toBeNull();
-    await fireEvent.press(getByText('Continue to Stylist'));
+    expect(queryByText('Continue to Stylist')).toBeNull(); // past the treatment step
+    expect(
+      getByText('Lookbook Style selected: Signature Fade! Choose your stylist next.'),
+    ).toBeTruthy();
+    await fireEvent.press(getByLabelText('Dismiss'));
+    expect(queryByText(/Lookbook Style selected/)).toBeNull();
+
     await fireEvent.press(getByText('Continue'));
     await fireEvent.press(getByText('Continue'));
     expect(getByText('Signature Fade')).toBeTruthy(); // summary treatment
+  });
+
+  it('shows the picked style in its category when going back, and drops the banner on leaving', async () => {
+    mockCatalogData = [catalogService(9, 'Aqua Facial', 'spa'), catalogService(2, 'Signature Fade', 'Hair')];
+    mockRouteParams = { lookbookStyle: FADE };
+    const { getByText, queryByText } = await render(<BookingScreen />);
+    await fireEvent.press(getByText('Back'));
+    expect(getByText('Signature Fade')).toBeTruthy();
+    expect(queryByText('Aqua Facial')).toBeNull(); // the Haircuts tab is selected
+
+    expect(getByText(/Lookbook Style selected/)).toBeTruthy();
+    await act(async () => {
+      (mockNavListeners.blur ?? []).forEach((l) => l());
+    });
+    expect(queryByText(/Lookbook Style selected/)).toBeNull();
+    expect(getByText('Aqua Facial')).toBeTruthy();
   });
 
   it('says so when a lookbook card’s service is gone, and offers its category', async () => {
