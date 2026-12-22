@@ -84,6 +84,7 @@ export interface BarberScheduleResponse {
 
 export interface BarberTimeOffRequest {
   endDate: string;
+  expectedConflicts?: string;
   reason?: string;
   startDate: string;
 }
@@ -93,6 +94,18 @@ export interface BarberTimeOffResponse {
   id: number;
   reason: string;
   startDate: string;
+}
+
+export interface CalendarAppointmentResponse {
+  barberName: string;
+  bookingDate: string;
+  bookingTime: string;
+  customerEmail: string;
+  customerName: string;
+  customerPhone: string;
+  id: number;
+  serviceType: string;
+  status: "PENDING" | "APPROVED";
 }
 
 export interface CalendarExportRequest {
@@ -146,12 +159,14 @@ export interface LoginRequest {
 }
 
 export interface LoginResponse {
+  emailVerified: boolean;
   role: "ROLE_ADMIN" | "ROLE_CUSTOMER";
   username: string;
 }
 
 export interface MobileLoginResponse {
   accessToken: string;
+  emailVerified: boolean;
   expiresIn: number;
   refreshToken?: string;
   role: "ROLE_ADMIN" | "ROLE_CUSTOMER";
@@ -287,6 +302,10 @@ export interface SseEmitter {
 export interface ValidationError {
   field: string;
   message: string;
+}
+
+export interface VerifyEmailRequest {
+  code: string;
 }
 
 export type AppointmentItem = AppointmentResponse;

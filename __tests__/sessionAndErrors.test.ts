@@ -38,6 +38,10 @@ describe('utils/errors', () => {
       'Too many attempts, try again in 17 s',
     );
     expect(getApiErrorMessage(http(429), 'x')).toBe('Too many attempts, try again later');
+    // The verification codes' own limit sends a reason but no Retry-After.
+    expect(getApiErrorMessage(http(429, { detail: 'A code was sent less than a minute ago.' }), 'x')).toBe(
+      'A code was sent less than a minute ago.',
+    );
   });
 
   it('prefers the server message, then 503 hint, Error message, fallback', () => {

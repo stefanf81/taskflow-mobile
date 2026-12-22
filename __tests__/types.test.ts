@@ -78,7 +78,7 @@ describe('types/api', () => {
   });
 
   it('LoginResponse has role union type', () => {
-    const resp: LoginResponse = { username: 'admin', role: 'ROLE_ADMIN' };
+    const resp: LoginResponse = { username: 'admin', role: 'ROLE_ADMIN', emailVerified: true };
     expect(['ROLE_ADMIN', 'ROLE_CUSTOMER']).toContain(resp.role);
   });
 

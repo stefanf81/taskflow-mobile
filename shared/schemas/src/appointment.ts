@@ -17,8 +17,7 @@ import {
   trim,
   type infer as zInfer,
 } from "zod/mini";
-import { omittedAsEmptyString } from "./catalog";
-import { dateSchema, timeSchema } from "./formats";
+import { dateSchema, omittedAsEmptyString, timeSchema } from "./formats";
 
 export const appointmentCreateSchema = object({
   customerName: string().check(
@@ -65,6 +64,9 @@ export const barberTimeOffSchema = object({
   startDate: dateSchema,
   endDate: dateSchema,
   reason: optional(string().check(maxLength(255, "Reason must be at most 255 characters"))),
+  expectedConflicts: optional(
+    string().check(maxLength(64, "Conflicts revision must not exceed 64 characters")),
+  ),
 }).check(
   refine(({ startDate, endDate }) => endDate >= startDate, {
     path: ["endDate"],

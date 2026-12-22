@@ -24,6 +24,7 @@ import {
   useCancelCustomerAppointment,
   useRescheduleCustomerAppointment,
 } from './useCustomer';
+import { EmailVerification } from './EmailVerification';
 import { ReschedulePicker, type RescheduleSelection } from '../../core/appointments/ReschedulePicker';
 import { shareCalendarFile } from '../../core/calendar/shareCalendarFile';
 import { useAuthStore } from '../../core/auth/useAuthStore';
@@ -39,8 +40,17 @@ import { useNow } from '../../core/shop/useNow';
 export const CustomerPortalScreen: React.FC = () => {
   const isFocused = useIsFocused();
   const [page, setPage] = useState(0);
+  const { username, logout, emailVerified } = useAuthStore(
+    useShallow((state) => ({
+      username: state.username,
+      logout: state.logout,
+      emailVerified: state.emailVerified,
+    })),
+  );
+  // Bookings are found by the account's address, so the server keeps them back (403) until it is
+  // proven: do not ask for them before.
   const { data, isLoading, isError, isSuccess, isPlaceholderData, isFetching, refetch } =
-    useCustomerAppointments(page, 10, { subscribed: isFocused });
+    useCustomerAppointments(page, 10, { subscribed: isFocused, enabled: emailVerified });
   // The stable functions and plain values, not the mutation results: those change identity at
   // every state, and every row's handlers with them (BENCHMARKS.md §79).
   const {
@@ -55,9 +65,6 @@ export const CustomerPortalScreen: React.FC = () => {
   // Only an upcoming PENDING or APPROVED booking can be cancelled, the rule the server applies.
   const { timeZone: shopTimeZone, rules: shopRules } = useShopInfo();
   const now = useNow(60_000, shopTimeZone);
-  const { username, logout } = useAuthStore(
-    useShallow((state) => ({ username: state.username, logout: state.logout })),
-  );
 
   // Auto-dismissing alert banners
   const { successMessage, errorMessage, showSuccess, showError, dismissSuccess } =
@@ -149,9 +156,12 @@ export const CustomerPortalScreen: React.FC = () => {
       <View style={styles.container}>
         {/* Profile / Account Header */}
         <View style={styles.header}>
-          <View>
+          {/* The username is an e-mail address: a long one must not push Sign Out off the screen. */}
+          <View style={styles.identity}>
             <Text style={styles.greeting}>Welcome Back</Text>
-            <Text style={styles.username}>{username || 'Valued Customer'}</Text>
+            <Text style={styles.username} numberOfLines={1}>
+              {username || 'Valued Customer'}
+            </Text>
           </View>
 
           <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
@@ -172,75 +182,81 @@ export const CustomerPortalScreen: React.FC = () => {
           </View>
         )}
 
-        <Text style={styles.sectionTitle}>My Bookings</Text>
-
-        {/* Data first: a failed background refetch keeps the bookings already loaded. */}
-        {isError && data !== undefined && (
-          <ErrorMessage message="Couldn't refresh your bookings. Showing the last loaded list." />
-        )}
-        {isError && data === undefined ? (
-          <ErrorState message="Couldn't load your bookings." onRetry={() => refetch()} />
-        ) : isLoading ? (
-          <LoadingIndicator message="Loading your appointments..." />
-        ) : appointments.length === 0 ? (
-          <View>
-            <EmptyState
-              icon="calendar-outline"
-              title="No Bookings Found"
-              message="You haven't reserved any appointments yet."
-            />
-            {page > 0 && (
-              <Button title="Back to first page" variant="secondary" onPress={() => setPage(0)} />
-            )}
-          </View>
+        {!emailVerified ? (
+          <EmailVerification username={username} />
         ) : (
-          <FlatList
-            data={appointments}
-            keyExtractor={(item) => item.id.toString()}
-            contentContainerStyle={styles.listContent}
-            renderItem={({ item }) => (
-              <CustomerAppointmentRow
-                item={item}
-                cancellable={isCustomerCancellable(item, now)}
-                exporting={exportingId === item.publicId}
-                exportLocked={exportingId !== null}
-                actionsLocked={cancelPending || rescheduling}
-                cancelling={cancelPending && cancellingId === item.publicId}
-                // Only the open picker needs the clock: the other rows skip the minute tick.
-                pickerNow={rescheduleId === item.publicId ? now : null}
-                rules={shopRules}
-                rescheduling={rescheduling}
-                onExport={handleExportCalendar}
-                onOpenReschedule={setRescheduleId}
-                onCancel={handleCancel}
-                onReschedule={handleReschedule}
-                onClosePicker={closeReschedule}
+          <>
+            <Text style={styles.sectionTitle}>My Bookings</Text>
+
+            {/* Data first: a failed background refetch keeps the bookings already loaded. */}
+            {isError && data !== undefined && (
+              <ErrorMessage message="Couldn't refresh your bookings. Showing the last loaded list." />
+            )}
+            {isError && data === undefined ? (
+              <ErrorState message="Couldn't load your bookings." onRetry={() => refetch()} />
+            ) : isLoading ? (
+              <LoadingIndicator message="Loading your appointments..." />
+            ) : appointments.length === 0 ? (
+              <View>
+                <EmptyState
+                  icon="calendar-outline"
+                  title="No Bookings Found"
+                  message="You haven't reserved any appointments yet."
+                />
+                {page > 0 && (
+                  <Button title="Back to first page" variant="secondary" onPress={() => setPage(0)} />
+                )}
+              </View>
+            ) : (
+              <FlatList
+                data={appointments}
+                keyExtractor={(item) => item.id.toString()}
+                contentContainerStyle={styles.listContent}
+                renderItem={({ item }) => (
+                  <CustomerAppointmentRow
+                    item={item}
+                    cancellable={isCustomerCancellable(item, now)}
+                    exporting={exportingId === item.publicId}
+                    exportLocked={exportingId !== null}
+                    actionsLocked={cancelPending || rescheduling}
+                    cancelling={cancelPending && cancellingId === item.publicId}
+                    // Only the open picker needs the clock: the other rows skip the minute tick.
+                    pickerNow={rescheduleId === item.publicId ? now : null}
+                    rules={shopRules}
+                    rescheduling={rescheduling}
+                    onExport={handleExportCalendar}
+                    onOpenReschedule={setRescheduleId}
+                    onCancel={handleCancel}
+                    onReschedule={handleReschedule}
+                    onClosePicker={closeReschedule}
+                  />
+                )}
               />
             )}
-          />
-        )}
 
-        {/* Pagination Controls */}
-        {totalPages > 1 && (
-          <View style={styles.pagination}>
-            <Button
-              title="Prev"
-              variant="secondary"
-              size="sm"
-              disabled={page === 0}
-              onPress={() => setPage((p) => Math.max(0, p - 1))}
-            />
-            <Text style={styles.pageText}>
-              Page {page + 1} of {totalPages}
-            </Text>
-            <Button
-              title="Next"
-              variant="secondary"
-              size="sm"
-              disabled={page >= totalPages - 1}
-              onPress={() => setPage((p) => p + 1)}
-            />
-          </View>
+            {/* Pagination Controls */}
+            {totalPages > 1 && (
+              <View style={styles.pagination}>
+                <Button
+                  title="Prev"
+                  variant="secondary"
+                  size="sm"
+                  disabled={page === 0}
+                  onPress={() => setPage((p) => Math.max(0, p - 1))}
+                />
+                <Text style={styles.pageText}>
+                  Page {page + 1} of {totalPages}
+                </Text>
+                <Button
+                  title="Next"
+                  variant="secondary"
+                  size="sm"
+                  disabled={page >= totalPages - 1}
+                  onPress={() => setPage((p) => p + 1)}
+                />
+              </View>
+            )}
+          </>
         )}
       </View>
     </SafeAreaView>
@@ -372,6 +388,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.obsidian.border,
     paddingBottom: 16,
+  },
+  identity: {
+    flex: 1,
   },
   greeting: {
     color: colors.text.muted,

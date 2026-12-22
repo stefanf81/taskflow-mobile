@@ -84,6 +84,11 @@
         "web": "frontend/src/app/core/download.ts",
         "mobile": "src/core/calendar/shareCalendarFile.ts"
       },
+      "emailVerification": {
+        "web": "frontend/src/app/features/customer/email-verification.ts",
+        "mobile": "src/features/customer/EmailVerification.tsx",
+        "notes": "Shown instead of the bookings until the address is proven. Mobile also asks the server again when the app returns to the foreground (features/customer/useEmailVerification.ts): the code is read in another app, and the address may have been confirmed on the website."
+      },
       "rescheduleRules": "shared/domain/src/reschedule.ts",
       "api": {
         "web": "frontend/src/app/core/customer/customer.store.ts",
@@ -101,21 +106,21 @@
         "mobile": "src/core/appointments/useAppointments.ts"
       },
       "webTabs": [
-        "frontend/src/app/features/admin/admin-appointments-tab.ts",
-        "frontend/src/app/features/admin/admin-services-tab.ts",
-        "frontend/src/app/features/admin/admin-schedules-tab.ts",
-        "frontend/src/app/features/admin/admin-notifications-tab.ts"
+        "frontend/src/app/features/admin/appointments/admin-appointments-tab.ts",
+        "frontend/src/app/features/admin/services/admin-services-tab.ts",
+        "frontend/src/app/features/admin/schedules/admin-schedules-tab.ts",
+        "frontend/src/app/features/admin/notifications/admin-notifications-tab.ts"
       ],
       "webLiveUpdates": "frontend/src/app/features/admin/admin-events.service.ts",
       "notes": "Web: the sections are child routes of /admin (/admin/appointments, services, schedules, notifications) in a sidebar; the booking numbers are features/admin/admin-stats.ts at the top of the appointments section. Mobile keeps its own screens."
     },
     {
       "feature": "Admin Calendar (day per barber, week per day)",
-      "webComponent": "frontend/src/app/features/admin/admin-calendar-tab.ts",
-      "webTemplate": "frontend/src/app/features/admin/admin-calendar-tab.html",
+      "webComponent": "frontend/src/app/features/admin/calendar/admin-calendar-tab.ts",
+      "webTemplate": "frontend/src/app/features/admin/calendar/admin-calendar-tab.html",
       "mobileComponent": "src/features/admin/AdminCalendarScreen.tsx",
       "storeHook": {
-        "web": "frontend/src/app/features/admin/calendar.store.ts",
+        "web": "frontend/src/app/features/admin/calendar/calendar.store.ts",
         "mobile": "src/core/appointments/useAppointments.ts"
       },
       "rangeRules": "shared/domain/src/calendar.ts",
@@ -124,8 +129,8 @@
     },
     {
       "feature": "Admin Service Catalog Management",
-      "webComponent": "frontend/src/app/features/admin/admin-services-tab.ts",
-      "webTemplate": "frontend/src/app/features/admin/admin-services-tab.html",
+      "webComponent": "frontend/src/app/features/admin/services/admin-services-tab.ts",
+      "webTemplate": "frontend/src/app/features/admin/services/admin-services-tab.html",
       "mobileComponent": "src/features/admin/AdminCatalogScreen.tsx",
       "storeHook": {
         "web": "frontend/src/app/core/catalog/service-catalog.store.ts",
@@ -139,19 +144,19 @@
     },
     {
       "feature": "Admin Staff Schedules & Time Off",
-      "webComponent": "frontend/src/app/features/admin/admin-schedules-tab.ts",
-      "webTemplate": "frontend/src/app/features/admin/admin-schedules-tab.html",
+      "webComponent": "frontend/src/app/features/admin/schedules/admin-schedules-tab.ts",
+      "webTemplate": "frontend/src/app/features/admin/schedules/admin-schedules-tab.html",
       "mobileComponent": "src/features/admin/AdminSchedulesScreen.tsx",
       "storeHook": {
         "web": "frontend/src/app/features/admin/barber.store.ts",
         "mobile": "src/core/barbers/useBarbers.ts"
       },
       "weeklyHoursEditor": {
-        "web": "frontend/src/app/features/admin/admin-weekly-schedule.ts",
+        "web": "frontend/src/app/features/admin/schedules/admin-weekly-schedule.ts",
         "mobile": "src/features/admin/WeeklyHoursEditor.tsx"
       },
       "addBarber": {
-        "web": "frontend/src/app/features/admin/admin-schedules-tab.html",
+        "web": "frontend/src/app/features/admin/schedules/admin-schedules-tab.html",
         "mobile": "src/features/admin/AddBarberCard.tsx"
       },
       "referenceDataRefresh": {
@@ -165,11 +170,11 @@
     },
     {
       "feature": "Admin Notification Outbox",
-      "webComponent": "frontend/src/app/features/admin/admin-notifications-tab.ts",
-      "webTemplate": "frontend/src/app/features/admin/admin-notifications-tab.html",
+      "webComponent": "frontend/src/app/features/admin/notifications/admin-notifications-tab.ts",
+      "webTemplate": "frontend/src/app/features/admin/notifications/admin-notifications-tab.html",
       "mobileComponent": "src/features/admin/AdminNotificationsScreen.tsx",
       "storeHook": {
-        "web": "frontend/src/app/features/admin/notification.store.ts",
+        "web": "frontend/src/app/features/admin/notifications/notification.store.ts",
         "mobile": "src/features/admin/useNotifications.ts"
       },
       "api": {
@@ -290,7 +295,7 @@
       "feature": "Retail Products (display only)",
       "description": "The shop's over-the-counter products from GET /api/v1/catalog/products (V44); never booked. Web loads the landing rows in a deferred block (outside main.js); both admins add, edit and delete.",
       "webComponent": "frontend/src/app/features/landing/retail-products/retail-products.ts",
-      "webAdmin": "frontend/src/app/features/admin/admin-retail-products.ts",
+      "webAdmin": "frontend/src/app/features/admin/services/admin-retail-products.ts",
       "mobileComponent": "src/features/landing/ShopInfo.tsx",
       "mobileAdmin": "src/features/admin/RetailProductsPanel.tsx",
       "storeHook": {
@@ -306,7 +311,7 @@
       "feature": "Landing Announcement (promo strip)",
       "description": "The owner's promo strip from `announcement` in GET /api/v1/appointments/public/shop (V45, catalog's ShopAnnouncementService); set with PUT /api/v1/catalog/announcement, empty hides it. Web reserves the strip's height in the prerendered page.",
       "webComponent": "frontend/src/app/features/landing/announcement-bar/announcement-bar.ts",
-      "webAdmin": "frontend/src/app/features/admin/admin-announcement.ts",
+      "webAdmin": "frontend/src/app/features/admin/services/admin-announcement.ts",
       "mobileComponent": "src/features/landing/AnnouncementBar.tsx",
       "mobileAdmin": "src/features/admin/AnnouncementEditor.tsx",
       "storeHook": {
@@ -331,8 +336,8 @@
     },
     {
       "feature": "Admin Appointment List (filter, search, approve/deny/delete, bulk approve)",
-      "webComponent": "frontend/src/app/features/admin/admin-appointments-tab.ts",
-      "webTemplate": "frontend/src/app/features/admin/admin-appointments-tab.html",
+      "webComponent": "frontend/src/app/features/admin/appointments/admin-appointments-tab.ts",
+      "webTemplate": "frontend/src/app/features/admin/appointments/admin-appointments-tab.html",
       "mobileComponent": "src/features/admin/AdminDashboardScreen.tsx",
       "storeHook": {
         "web": "frontend/src/app/features/admin/appointment.store.ts",

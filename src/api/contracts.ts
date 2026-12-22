@@ -56,6 +56,18 @@ export function parseContract<T>(
 }
 
 /**
+ * Fills in `emailVerified` for a backend older than taskflow-enterprise#322, which does not send
+ * it. App and backend are released separately, and without this a newer app could not sign in to
+ * the older backend at all. That backend does not hold bookings back, so the account counts as
+ * verified. A backend that does hold them back always sends the field.
+ */
+export function withEmailVerified(account: unknown): unknown {
+  return account !== null && typeof account === 'object' && !('emailVerified' in account)
+    ? { ...account, emailVerified: true }
+    : account;
+}
+
+/**
  * Validates a payload the user is about to send. A failure is the user's to fix, so the
  * error carries the schema's own message (e.g. "Invalid email format") for display.
  */

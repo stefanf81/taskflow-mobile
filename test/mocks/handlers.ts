@@ -8,10 +8,11 @@ export const handlers = [
       expiresIn: 3600,
       username: 'admin',
       role: 'ROLE_ADMIN',
+      emailVerified: true,
     }),
   ),
   http.get('*/api/v1/auth/me', () =>
-    HttpResponse.json({ username: 'admin', role: 'ROLE_ADMIN' }),
+    HttpResponse.json({ username: 'admin', role: 'ROLE_ADMIN', emailVerified: true }),
   ),
   http.post('*/api/v1/auth/register', () =>
     HttpResponse.json({ message: 'Account created successfully.' }, { status: 201 }),

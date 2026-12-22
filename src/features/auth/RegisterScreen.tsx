@@ -87,8 +87,8 @@ export const RegisterScreen: React.FC = () => {
                 Registration Received!
               </Text>
               <Text style={styles.successSub}>
-                You can now sign in with your email and password. If this email already had an
-                account, we've emailed it instead.
+                Sign in, then enter the 6-digit code we emailed you to see your bookings. If this
+                email already had an account, we've emailed it instead.
               </Text>
               <Button
                 title="Go to Sign In"
