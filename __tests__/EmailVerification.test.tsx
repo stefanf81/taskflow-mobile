@@ -136,6 +136,8 @@ describe('email verification in the customer portal', () => {
     await signIn();
     await openPortal();
     expect(screen.getByText(HEADING)).toBeTruthy();
+    // Does not claim a code was sent: an account from before the check never got one.
+    expect(screen.getByText(/made with jane@example\.com, enter the 6-digit code.*No code yet/)).toBeTruthy();
     expect(screen.queryByText('My Bookings')).toBeNull();
     expect(listCalls).toBe(0);
     expect(meCalls).toBe(0);

@@ -72,8 +72,9 @@ export const EmailVerification: React.FC<{ username: string | null }> = ({ usern
           Confirm your email address
         </Text>
         <Text style={styles.text}>
-          We sent a 6-digit code to <Text style={styles.address}>{username ?? 'your email'}</Text>.
-          Enter it to see and manage the bookings made with this address.
+          To see and manage the bookings made with{' '}
+          <Text style={styles.address}>{username ?? 'your email'}</Text>, enter the 6-digit code from
+          our email. No code yet, or is it more than 15 minutes old? Choose “Send a new code”.
         </Text>
 
         <ErrorMessage message={error ?? ''} />
