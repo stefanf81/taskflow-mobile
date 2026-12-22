@@ -45,7 +45,7 @@ export const AdminTabNavigator: React.FC = () => {
       <Tab.Screen
         name="AdminCalendar"
         component={AdminCalendarScreen}
-        options={{ tabBarLabel: 'Calendar' }}
+        options={{ tabBarLabel: 'Calendar', tabBarButtonTestID: 'tab-admin-calendar' }}
       />
       <Tab.Screen
         name="AdminCatalog"

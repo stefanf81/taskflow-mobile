@@ -186,6 +186,7 @@ export const AdminCalendarScreen: React.FC = () => {
           />
         ) : (
           <SectionList
+            testID="calendar-list"
             sections={agenda.map((day) => ({ ...day, data: day.items }))}
             keyExtractor={(item) => item.id.toString()}
             contentContainerStyle={styles.listContent}
@@ -245,6 +246,7 @@ const BookingRow = memo(function BookingRow({
   return (
     <Card style={[styles.row, open && styles.rowOpen]}>
       <TouchableOpacity
+        testID={`calendar-booking-${item.id}`}
         onPress={() => onToggle(open ? null : item.id)}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
@@ -268,6 +270,7 @@ const BookingRow = memo(function BookingRow({
           <View style={styles.actionRow}>
             {item.status === 'PENDING' && (
               <Button
+                testID="calendar-approve"
                 title="Approve"
                 size="sm"
                 disabled={isBusy}

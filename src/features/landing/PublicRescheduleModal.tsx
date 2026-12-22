@@ -105,6 +105,7 @@ export const PublicRescheduleModal: React.FC<PublicRescheduleModalProps> = ({
         <ErrorMessage message={error || ''} />
 
         <Input
+          testID="reschedule-reference-input"
           label="Public Reference ID"
           placeholder={PUBLIC_ID_PLACEHOLDER}
           value={publicId}
@@ -118,6 +119,7 @@ export const PublicRescheduleModal: React.FC<PublicRescheduleModalProps> = ({
         />
 
         <Input
+          testID="reschedule-email-input"
           label="Customer Email"
           placeholder="your.email@example.com"
           value={email}

@@ -45,6 +45,7 @@ export const Modal: React.FC<CustomModalProps> = ({ title, onClose, visible, chi
             </TouchableOpacity>
           </View>
           <ScrollView
+            testID="modal-scroll-view"
             contentContainerStyle={styles.body}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}

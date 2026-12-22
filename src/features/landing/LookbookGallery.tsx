@@ -78,6 +78,7 @@ export const LookbookGallery: React.FC<LookbookGalleryProps> = ({ onSelectStyle 
 
             {onSelectStyle && (
               <Button
+                testID={`lookbook-book-${item.id}`}
                 title="Book This Look"
                 variant="outline"
                 size="sm"

@@ -29,7 +29,10 @@ const RELAUNCH_TIMEOUT_MS = 240_000;
 const BOOKING_SCREEN_MS = 30_000;
 const RECEIPT_MS = 45_000;
 const RELEASE_BOOKING_MS = 30_000;
+const BACKEND_REQUEST_MS = RELEASE_BOOKING_MS;
 const ADMIN_DASHBOARD_MS = 90_000;
+// Not measured yet: a screen or list that needs one or two backend answers, as the ones above.
+const BACKEND_UI_MS = 45_000;
 
 // Prints how long a bounded wait took against its budget ("[e2e-wait] ..."), so nightly logs show
 // the remaining headroom per wait instead of only whole-test durations.
@@ -39,6 +42,92 @@ const timed = async <T,>(what: string, budgetMs: number, wait: () => Promise<T>)
     return await wait();
   } finally {
     console.log(`[e2e-wait] ${what}: ${Date.now() - start} ms of ${budgetMs} ms`);
+  }
+};
+
+// ---------- Backend helpers: what a test needs to exist, and what the server really saved ----------
+
+const API = 'http://localhost:8080/api/v1';
+
+const api = async (method: string, path: string, body?: object, token?: string) => {
+  const response = await timed(`${method} ${path.split('?')[0]}`, BACKEND_REQUEST_MS, () =>
+    fetch(`${API}${path}`, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body && JSON.stringify(body),
+      signal: AbortSignal.timeout(BACKEND_REQUEST_MS),
+    }),
+  );
+  if (!response.ok) throw new Error(`${method} ${path.split('?')[0]}: HTTP ${response.status}`);
+  return response.status === 204 ? null : response.json();
+};
+
+interface Booking {
+  id: number;
+  publicId: string;
+  customerName: string;
+  customerEmail: string;
+  bookingDate: string;
+  bookingTime: string;
+  status: string;
+}
+
+const BARBER = 'Alex the Barber';
+const SERVICE = 'Classic Haircut';
+const SLOTS = ['09:00', '10:00', '11:00', '13:00', '14:00', '15:00', '16:00'];
+
+/** The shop's first open day after today (its zone is UTC in the demo data, closed on Sunday). */
+const nextOpenDay = () => {
+  const day = new Date();
+  do day.setUTCDate(day.getUTCDate() + 1);
+  while (day.getUTCDay() === 0);
+  return day.toISOString().slice(0, 10);
+};
+
+const freeSlots = async (bookingDate: string): Promise<string[]> => {
+  const query = new URLSearchParams({ barberName: BARBER, bookingDate, serviceType: SERVICE });
+  const busy: string[] = await api('GET', `/appointments/public/busy-slots?${query}`);
+  return SLOTS.filter((slot) => !busy.includes(slot));
+};
+
+// Released after the run, also when a step failed, so repeated runs do not consume slots.
+const bookings: Booking[] = [];
+
+const book = async (customerName: string, bookingDate: string, bookingTime: string) => {
+  const booking: Booking = await api('POST', '/appointments', {
+    customerName,
+    customerEmail: `detox-${Date.now()}@example.com`,
+    customerPhone: '15551234567',
+    barberName: BARBER,
+    serviceType: SERVICE,
+    bookingDate,
+    bookingTime,
+  });
+  bookings.push(booking);
+  return booking;
+};
+
+afterAll(async () => {
+  for (const { publicId, customerEmail } of bookings.splice(0)) {
+    await api('PUT', `/appointments/public/cancel/${publicId}`, { email: customerEmail }).catch(
+      (error) => console.warn(`[e2e] booking not released: ${error}`),
+    );
+  }
+});
+
+/** The booking as the server has it now. */
+const savedBooking = async ({ id }: Booking): Promise<Booking> => {
+  const { accessToken } = await api('POST', '/auth/mobile/login', {
+    username: 'admin',
+    password: 'admin-password',
+  });
+  try {
+    return await api('GET', `/appointments/${id}`, undefined, accessToken);
+  } finally {
+    await api('POST', '/auth/logout', undefined, accessToken);
   }
 };
 
@@ -82,6 +171,14 @@ const AVAILABLE_SLOT = /^booking-slot-available-\d{2}:\d{2}$/;
 // viewport (a button nearer the top can also leave it partly scrolled, cutting through the hero
 // title). A user is in touch mode and never sees this; scroll back to the top before using it.
 const scrollHomeToTop = () => element(by.id('home-scroll-view')).scrollTo('top');
+
+// On iOS the open keyboard covers the next control, and the scroll view shifts the content to keep
+// the focused field above it; Detox's visibility check ignores the keyboard. Close it with Return
+// after each field, as a user would. Android needs none of this (Espresso's replaceText never
+// opens the keyboard), and the IME action there swallowed the Sign In tap.
+const closeKeyboard = async (id: string) => {
+  if (device.getPlatform() === 'ios') await element(by.id(id)).tapReturnKey();
+};
 
 const openSignIn = async () => {
   await scrollHomeToTop();
@@ -178,22 +275,112 @@ flow('Guest Booking Flow', (step) => {
       : 'label' in attributes ? attributes.label : undefined;
     if (typeof publicId !== 'string' || !publicId) throw new Error('Receipt has no booking code');
     // This PUT once took 8.97 s inside the CPU-starved backend (run 43413301687).
-    const response = await timed('release booking', RELEASE_BOOKING_MS, () =>
-      fetch(
-        `http://localhost:8080/api/v1/appointments/public/cancel/${encodeURIComponent(publicId)}`,
-        {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email }),
-          signal: AbortSignal.timeout(RELEASE_BOOKING_MS),
-        },
-      ),
-    );
-    if (!response.ok) throw new Error(`Failed to release E2E booking: HTTP ${response.status}`);
+    await api('PUT', `/appointments/public/cancel/${encodeURIComponent(publicId)}`, { email });
   });
 });
 
-flow('Guest Login Flow', (step) => {
+flow('Lookbook Flow', (step) => {
+  step('takes a lookbook card straight to choosing a stylist', async () => {
+    await scrollHomeToTop();
+    await scrollIntoView(by.id('lookbook-book-2'), 'home-scroll-view'); // Modern Skin Fade
+    await element(by.id('lookbook-book-2')).tap();
+    // Not the "Lookbook Style selected" banner: it leaves after 4.5 s, less than one idle wait on a
+    // loaded iOS runner. A card whose service was not found would stay on the treatment step.
+    await timed('stylist step', BOOKING_SCREEN_MS, () =>
+      waitFor(element(by.text('SELECT BARBER')))
+        .toBeVisible()
+        .withTimeout(BOOKING_SCREEN_MS),
+    );
+  });
+
+  step('keeps the picked service and its category when going back', async () => {
+    await scrollIntoView(by.text('Back'), 'booking-scroll-view');
+    await element(by.text('Back')).tap();
+    await element(by.id('booking-scroll-view')).scrollTo('top');
+    await expect(element(by.id('booking-service-2'))).toBeVisible();
+    // The Haircuts tab: no beard services, and no "Selected: ..." line, which names a selected
+    // service the tab hides (the catalog's first one, a beard trim, had the pick not been applied).
+    await expect(element(by.id('booking-service-3'))).not.toExist();
+    await expect(element(by.text(/^Selected: .+$/))).not.toExist();
+  });
+});
+
+flow('Guest Reschedule Flow', (step) => {
+  const day = nextOpenDay();
+  let booking: Booking;
+  let taken: string;
+  let free: string;
+
+  const pickSlot = async (slot: string) => {
+    await element(by.id('modal-scroll-view')).scrollTo('top');
+    await scrollIntoView(by.id(`reschedule-slot-${slot}`), 'modal-scroll-view');
+    await element(by.id(`reschedule-slot-${slot}`)).tap();
+    await scrollIntoView(by.text('Save new time'), 'modal-scroll-view');
+  };
+
+  step('offers new times for a booking proven with its code and email', async () => {
+    const [current, ...others] = await freeSlots(day);
+    [taken, free] = others;
+    booking = await book('Detox Reschedule', day, current);
+
+    await scrollHomeToTop();
+    await scrollIntoView(by.text('Manage Booking'), 'home-scroll-view');
+    await element(by.text('Manage Booking')).tap();
+    await element(by.text('Reschedule an Appointment')).tap();
+    await element(by.id('reschedule-reference-input')).replaceText(booking.publicId);
+    await closeKeyboard('reschedule-reference-input');
+    await element(by.id('reschedule-email-input')).replaceText(booking.customerEmail);
+    await closeKeyboard('reschedule-email-input');
+    await scrollIntoView(by.text('Choose a new time'), 'modal-scroll-view');
+    await element(by.text('Choose a new time')).tap();
+
+    await scrollIntoView(by.id(`reschedule-day-${day}`), 'modal-scroll-view');
+    await element(by.id(`reschedule-day-${day}`)).tap();
+    await timed('reschedule slots', BACKEND_UI_MS, () =>
+      waitFor(element(by.id(`reschedule-slot-${taken}`)))
+        .toExist()
+        .withTimeout(BACKEND_UI_MS),
+    );
+  });
+
+  step('stops offering a slot someone else took in the meantime', async () => {
+    await pickSlot(taken);
+    await book('Detox Rival', day, taken);
+    await element(by.text('Save new time')).tap();
+
+    await timed('refused slot gone', BACKEND_UI_MS, () =>
+      waitFor(element(by.id(`reschedule-slot-${taken}`)))
+        .not.toExist()
+        .withTimeout(BACKEND_UI_MS),
+    );
+    await expect(
+      element(by.text('The selected slot is already booked or unavailable.')),
+    ).toExist();
+  });
+
+  step('moves the booking to a free slot', async () => {
+    await waitFor(element(by.id(`reschedule-slot-${free}`)))
+      .toExist()
+      .withTimeout(BACKEND_UI_MS);
+    await pickSlot(free);
+    await element(by.text('Save new time')).tap();
+    // The dialog closes once the server has moved the booking.
+    await timed('reschedule saved', BACKEND_UI_MS, () =>
+      waitFor(element(by.id('reschedule-email-input')))
+        .not.toExist()
+        .withTimeout(BACKEND_UI_MS),
+    );
+
+    const saved = await savedBooking(booking);
+    const savedSlot = `${saved.bookingDate} ${saved.bookingTime.slice(0, 5)}`;
+    if (savedSlot !== `${day} ${free}`) {
+      throw new Error(`The server has the booking at ${savedSlot}, not ${day} ${free}`);
+    }
+  });
+});
+
+// Last: it leaves the app signed in as the admin.
+flow('Sign-in and Admin Calendar Flow', (step) => {
   step('navigates to login via Sign In / Register', async () => {
     await openSignIn();
     await expect(element(by.text('Sign In to TaskFlow'))).toBeVisible();
@@ -207,13 +394,6 @@ flow('Guest Login Flow', (step) => {
   });
 
   step('signs in as admin and lands on the dashboard', async () => {
-    // On iOS the open keyboard covers the next control, and the scroll view shifts the content
-    // to keep the focused field above it; Detox's visibility check ignores the keyboard. Close it
-    // with Return after each field, as a user would. Android needs none of this (Espresso's
-    // replaceText never opens the keyboard), and the IME action there swallowed the Sign In tap.
-    const closeKeyboard = async (id: string) => {
-      if (device.getPlatform() === 'ios') await element(by.id(id)).tapReturnKey();
-    };
     await element(by.id('login-email-input')).replaceText('admin');
     await closeKeyboard('login-email-input');
     await element(by.id('login-password-input')).replaceText('admin-password');
@@ -230,5 +410,55 @@ flow('Guest Login Flow', (step) => {
         .withTimeout(ADMIN_DASHBOARD_MS),
     );
     await expect(element(by.text('Sign In to TaskFlow'))).not.toBeVisible();
+  });
+
+  // Continues in the admin session above: another launch and sign-in cost over a minute on iOS.
+  let booking: Booking;
+  // By id: the dashboard tab stays mounted and lists the same names and Approve buttons.
+  const row = () => by.id(`calendar-booking-${booking.id}`);
+
+  step('shows a booking in the calendar on its day', async () => {
+    const day = nextOpenDay();
+    booking = await book('Detox Calendar', day, (await freeSlots(day))[0]);
+
+    await element(by.id('tab-admin-calendar')).tap();
+    const today = new Date().toISOString().slice(0, 10);
+    const daysAhead = (Date.parse(day) - Date.parse(today)) / 86_400_000;
+    for (let i = 0; i < daysAhead; i++) await element(by.label('Next day')).tap();
+    await timed('calendar booking', BACKEND_UI_MS, () =>
+      waitFor(element(row()))
+        .toBeVisible()
+        .withTimeout(BACKEND_UI_MS),
+    );
+  });
+
+  step('closes an opened booking when the calendar leaves its day', async () => {
+    await element(row()).tap();
+    await expect(element(by.id('calendar-approve'))).toBeVisible();
+
+    await element(by.label('Next day')).tap();
+    await waitFor(element(row()))
+      .not.toExist()
+      .withTimeout(BACKEND_UI_MS);
+    await element(by.label('Previous day')).tap();
+    await waitFor(element(row()))
+      .toBeVisible()
+      .withTimeout(BACKEND_UI_MS);
+    await expect(element(by.id('calendar-approve'))).not.toExist();
+  });
+
+  step('approves the booking from the calendar', async () => {
+    await element(row()).tap();
+    await scrollIntoView(by.id('calendar-approve'), 'calendar-list');
+    await element(by.id('calendar-approve')).tap();
+    // Only a pending booking offers Approve; the approved one stays on its day.
+    await timed('approved', BACKEND_UI_MS, () =>
+      waitFor(element(by.id('calendar-approve')))
+        .not.toExist()
+        .withTimeout(BACKEND_UI_MS),
+    );
+    await expect(element(row())).toBeVisible();
+    const { status } = await savedBooking(booking);
+    if (status !== 'APPROVED') throw new Error(`The server has the booking as ${status}`);
   });
 });

@@ -92,6 +92,7 @@ export const ReschedulePicker: React.FC<ReschedulePickerProps> = ({
           return (
             <TouchableOpacity
               key={date}
+              testID={`reschedule-day-${date}`}
               accessibilityRole="button"
               accessibilityState={{ selected }}
               style={[styles.chip, selected && styles.chipSelected]}
@@ -126,6 +127,7 @@ export const ReschedulePicker: React.FC<ReschedulePickerProps> = ({
             return (
               <TouchableOpacity
                 key={slot}
+                testID={`reschedule-slot-${slot}`}
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
                 style={[styles.chip, selected && styles.chipSelected]}
