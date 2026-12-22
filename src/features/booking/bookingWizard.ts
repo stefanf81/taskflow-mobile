@@ -1,5 +1,6 @@
 import { DEFAULT_SHOP_RULES, type ShopRules } from '@taskflow/domain';
 import { AppointmentCreateRequest, ServiceItem } from '../../types/api';
+import type { LookbookStyle } from '../../types/navigation';
 import {
   DEFAULT_TIME_SLOTS,
   type WallClock,
@@ -10,6 +11,7 @@ import {
   SlotSelection,
   UpcomingDay,
 } from '../../utils/time-utils';
+import { ALL_CATEGORIES, categoryKey } from './serviceCategories';
 
 /**
  * Pure building blocks of the booking wizard: step rules, the default selection, filtering and
@@ -39,15 +41,18 @@ export const getPostBookingDestination = (
 ): 'Home' | 'CustomerAppointments' =>
   routeNames.includes('Home') ? 'Home' : 'CustomerAppointments';
 
-/** Services of `category` ('all' for every one) whose name or description contains `query`. */
+/**
+ * Services of `category` (a `categoryKey`, or ALL_CATEGORIES for every one) whose name or
+ * description contains `query`.
+ */
 export function filterServices(
   services: readonly ServiceItem[],
   category: string,
   query: string,
 ): readonly ServiceItem[] {
   let list = services;
-  if (category !== 'all') {
-    list = list.filter((s) => s.category === category);
+  if (category !== ALL_CATEGORIES) {
+    list = list.filter((s) => categoryKey(s.category) === category);
   }
   const needle = query.trim().toLowerCase();
   if (needle) {
@@ -57,6 +62,22 @@ export function filterServices(
     );
   }
   return list;
+}
+
+/**
+ * The catalog service a lookbook card books. The cards are fixed copy, but the owner edits the
+ * catalog: match the id first (a renamed service keeps it), then the name in any case (a service
+ * deleted and added again). Undefined when the catalog no longer offers it.
+ */
+export function findLookbookService(
+  services: readonly ServiceItem[],
+  style: LookbookStyle,
+): ServiceItem | undefined {
+  const wanted = style.serviceName.toLowerCase();
+  return (
+    services.find((s) => s.id === style.serviceId) ??
+    services.find((s) => s.name.toLowerCase() === wanted)
+  );
 }
 
 /**

@@ -18,6 +18,7 @@
       "feature": "Lookbook & Style Showcase",
       "webComponent": "frontend/src/app/features/landing/lookbook/lookbook.ts",
       "webHandOff": "frontend/src/app/features/booking/lookbook-selection.ts",
+      "notes": "A card names its seeded catalog service (id, name, category). Web hands it over on LookbookSelectionBus, mobile as the booking route's `lookbookStyle` param; both match the id, then the name, and otherwise say so and offer the category (web: BookingStore.selectLookbookStyle, mobile: findLookbookService in bookingWizard.ts). Web moves on to the stylist step, mobile stays on the treatment step.",
       "mobileComponent": "src/features/landing/LookbookScreen.tsx",
       "mobileSubComponent": "src/features/landing/LookbookGallery.tsx"
     },
@@ -396,6 +397,10 @@
       "filterRule": {
         "web": "frontend/src/app/features/booking/booking.store.ts",
         "mobile": "src/features/booking/bookingWizard.ts"
+      },
+      "categoryTabs": {
+        "web": "frontend/src/app/features/booking/service-categories.ts",
+        "mobile": "src/features/booking/serviceCategories.ts"
       },
       "notes": "Web has no catalog page: the menu is step 1 of the booking wizard on the one-page landing. A phone app has no single long page, so mobile also offers the menu as its own tab (platform-driven). Search and categories filter like the wizard step."
     }

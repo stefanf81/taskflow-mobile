@@ -5,7 +5,14 @@ import {
   AppointmentUpdateRequest,
   GuestRescheduleRequest,
 } from '../../types/api';
-import { invalidateBookingQueries, queryKeys, updateCachedBooking } from '../../query/queryKeys';
+import {
+  invalidateBookingQueries,
+  queryKeys,
+  recheckBusySlots,
+  recheckMoveSlots,
+  updateCachedBooking,
+} from '../../query/queryKeys';
+import { getHttpStatus } from '../../utils/errors';
 
 export const useAppointments = (
   filter?: string,
@@ -98,6 +105,10 @@ export const useCreateAppointment = () => {
     // The wizard leaves its time step right after a booking, so its free slots are not refetched
     // now (a GET nobody saw, once per booking): they reload when the step is shown again.
     onSuccess: () => invalidateBookingQueries(queryClient, { refetchBusySlots: false }),
+    onError: (error) => {
+      const status = getHttpStatus(error);
+      if (status === 400 || status === 409) recheckBusySlots(queryClient);
+    },
   });
 };
 
@@ -162,5 +173,6 @@ export const usePublicRescheduleAppointment = () => {
       updateCachedBooking(queryClient, { publicId: updated.publicId }, updated);
       invalidateBookingQueries(queryClient);
     },
+    onError: (_, { publicId }) => recheckMoveSlots(queryClient, publicId),
   });
 };

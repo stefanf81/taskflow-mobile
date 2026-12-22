@@ -2,7 +2,12 @@ import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tansta
 import { customerApi } from './customer';
 import { useAuthStore } from '../../core/auth/useAuthStore';
 import { getHttpStatus } from '../../utils/errors';
-import { invalidateBookingQueries, queryKeys, updateCachedBooking } from '../../query/queryKeys';
+import {
+  invalidateBookingQueries,
+  queryKeys,
+  recheckMoveSlots,
+  updateCachedBooking,
+} from '../../query/queryKeys';
 
 export const useCustomerAppointments = (
   page = 0,
@@ -59,5 +64,6 @@ export const useRescheduleCustomerAppointment = () => {
       updateCachedBooking(queryClient, { publicId: updated.publicId }, updated);
       invalidateBookingQueries(queryClient);
     },
+    onError: (_, { publicId }) => recheckMoveSlots(queryClient, publicId),
   });
 };

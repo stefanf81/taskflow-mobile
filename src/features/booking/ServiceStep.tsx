@@ -8,18 +8,9 @@ import { LoadingIndicator } from '../../components/common/LoadingIndicator';
 import { ServiceItem } from '../../types/api';
 import { colors, semantic, withAlpha } from '../../theme/colors';
 import { filterServices } from './bookingWizard';
+import { activeCategory, categoryOptions } from './serviceCategories';
 import { wizardStyles } from './wizardStyles';
 import { formatUsd } from '@taskflow/domain';
-
-// Backend category values (V5__create_service_catalog.sql): hair | beard | combo
-const CATEGORIES = ['all', 'hair', 'beard', 'combo'];
-
-const CATEGORY_LABELS: Record<string, string> = {
-  all: 'All',
-  hair: 'Haircuts',
-  beard: 'Beards & Shaves',
-  combo: 'Combos',
-};
 
 interface ServiceStepProps {
   services: readonly ServiceItem[];
@@ -51,7 +42,13 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
   onSelectService,
   onContinue,
 }) => {
-  const filteredServices = filterServices(services, category, searchQuery);
+  const categories = categoryOptions(services);
+  const currentCategory = activeCategory(categories, category);
+  const filteredServices = filterServices(services, currentCategory, searchQuery);
+  // Continue books the selected service, so name it when the filter hides its row.
+  const selectionHidden =
+    services.some((s) => s.name === selectedService) &&
+    !filteredServices.some((s) => s.name === selectedService);
 
   // Without a catalog there is nothing to search or pick, and Continue would only fail validation.
   if (loadFailed) {
@@ -77,22 +74,26 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
 
       {/* Category Tabs */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.catScroll}>
-        {CATEGORIES.map((cat) => {
-          const isSel = category === cat;
-          const displayLabel = CATEGORY_LABELS[cat] ?? cat;
+        {categories.map(({ value, label }) => {
+          const isSel = currentCategory === value;
           return (
             <TouchableOpacity
-              key={cat}
+              key={value}
               style={[styles.catChip, isSel && styles.catChipSelected]}
-              onPress={() => onCategoryChange(cat)}
+              onPress={() => onCategoryChange(value)}
             >
-              <Text style={[styles.catText, isSel && styles.catTextSelected]}>{displayLabel}</Text>
+              <Text style={[styles.catText, isSel && styles.catTextSelected]}>{label}</Text>
             </TouchableOpacity>
           );
         })}
       </ScrollView>
 
       <Text style={wizardStyles.label}>Choose Service</Text>
+      {selectionHidden && (
+        <Text style={styles.hiddenSelection} accessibilityLiveRegion="polite">
+          {`Selected: ${selectedService}`}
+        </Text>
+      )}
       {filteredServices.length === 0 && (
         <EmptyState
           icon="search-outline"
@@ -181,6 +182,11 @@ const styles = StyleSheet.create({
   },
   catTextSelected: {
     color: colors.gold.main,
+  },
+  hiddenSelection: {
+    color: colors.gold.main,
+    fontSize: 13,
+    marginBottom: 10,
   },
   // Service rows
   optionInfo: {

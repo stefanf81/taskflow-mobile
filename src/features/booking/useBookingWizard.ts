@@ -16,7 +16,7 @@ import { usePublicBarbers } from '../../core/barbers/useBarbers';
 import { useBusySlots, useCreateAppointment } from '../../core/appointments/useAppointments';
 import { useAuthStore } from '../../core/auth/useAuthStore';
 import { useShallow } from 'zustand/react/shallow';
-import { GuestTabParamList, RootStackParamList } from '../../types/navigation';
+import { GuestTabParamList, LookbookStyle, RootStackParamList } from '../../types/navigation';
 import { AppointmentItem, AppointmentPage } from '../../types/api';
 import { queryClient } from '../../query/queryClient';
 import { queryKeys } from '../../query/queryKeys';
@@ -39,6 +39,7 @@ import {
   ContactDetails,
   DATE_TIME_STEP,
   EMPTY_CONTACT,
+  findLookbookService,
   getBookingDays,
   getContactError,
   getDateTimeStepError,
@@ -47,6 +48,7 @@ import {
   NO_PREFERENCE_BARBER,
   SlotAvailability,
 } from './bookingWizard';
+import { ALL_CATEGORIES, categoryKey } from './serviceCategories';
 
 type BookingRouteProp = RouteProp<GuestTabParamList, 'Booking'>;
 
@@ -114,7 +116,9 @@ export function useBookingWizard() {
 
   // Service search & category state
   const [serviceSearchQuery, setServiceSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [selectedCategory, setSelectedCategory] = useState(ALL_CATEGORIES);
+  // A lookbook pick waiting for the catalog, which decides what it books.
+  const [pendingStyle, setPendingStyle] = useState<LookbookStyle | null>(null);
 
   // Form State. Until the catalog loads no service is selected: never a hardcoded name that may
   // not exist (it priced the summary at $0.00 and was sent to the busy-slots lookup).
@@ -283,7 +287,8 @@ export function useBookingWizard() {
     setContact(sessionContact);
     setEditedContact(new Set());
     setServiceSearchQuery('');
-    setSelectedCategory('all');
+    setSelectedCategory(ALL_CATEGORIES);
+    setPendingStyle(null);
     setError(null);
   };
 
@@ -297,13 +302,13 @@ export function useBookingWizard() {
     return unsubscribe;
   }, [navigation]);
 
-  // Apply navigation params (Catalog "Book", stylist cards). Keyed on the
+  // Apply navigation params (Catalog "Book", stylist cards, lookbook cards). Keyed on the
   // params object so re-navigating with new, or identical, params takes
   // effect; the params are consumed afterwards so a later reset or re-visit
   // does not re-apply stale preselections.
   const params = route.params;
   useEffect(() => {
-    if (!params?.preselectedBarber && !params?.preselectedService) return;
+    if (!params?.preselectedBarber && !params?.preselectedService && !params?.lookbookStyle) return;
     if (
       params.preselectedService &&
       (services.length === 0 || services.some((s) => s.name === params.preselectedService))
@@ -316,12 +321,34 @@ export function useBookingWizard() {
     ) {
       setSelectedBarber(params.preselectedBarber);
     }
+    setPendingStyle(params.lookbookStyle ?? null);
     setStep(1);
     setError(null);
-    navigation.setParams({ preselectedBarber: undefined, preselectedService: undefined });
+    navigation.setParams({
+      preselectedBarber: undefined,
+      preselectedService: undefined,
+      lookbookStyle: undefined,
+    });
     // services/apiBarbers are read for validation only; the effect must fire
     // on new params, not on every catalog refresh.
   }, [params]);
+
+  // Apply a lookbook pick once the catalog has answered (web `selectLookbookStyle`). A style whose
+  // service is gone says so and offers its category, instead of booking whatever is listed first.
+  const catalogAnswered = services.length > 0 || (!catalogLoading && !catalogError);
+  useEffect(() => {
+    if (!pendingStyle || !catalogAnswered) return;
+    setPendingStyle(null);
+    const service = findLookbookService(services, pendingStyle);
+    if (service) {
+      setSelectedService(service.name);
+      return;
+    }
+    setSelectedCategory(categoryKey(pendingStyle.category));
+    setError(
+      `${pendingStyle.serviceName} is not available right now. Please choose a service from the list.`,
+    );
+  }, [pendingStyle, catalogAnswered, services]);
 
   const getStepError = (): string | null => {
     if (step === 1) return selectedServiceObj ? null : 'Please select a treatment.';

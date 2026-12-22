@@ -21,9 +21,7 @@ export const LookbookScreen: React.FC = () => {
         </View>
 
         <LookbookGallery
-          onSelectStyle={(item) =>
-            navigation.navigate('Booking', { preselectedService: item.serviceName })
-          }
+          onSelectStyle={(item) => navigation.navigate('Booking', { lookbookStyle: item.style })}
         />
       </ScrollView>
     </SafeAreaView>

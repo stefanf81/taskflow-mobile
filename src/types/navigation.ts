@@ -7,16 +7,29 @@ export type RootStackParamList = {
   PublicActions: { publicId?: string };
 };
 
+/** The catalog service a lookbook card books (see `findLookbookService`). */
+export interface LookbookStyle {
+  serviceId: number;
+  serviceName: string;
+  category: string;
+}
+
+export type BookingParams = {
+  preselectedService?: string;
+  preselectedBarber?: string;
+  lookbookStyle?: LookbookStyle;
+};
+
 export type GuestTabParamList = {
   Home: undefined;
-  Booking: { preselectedService?: string; preselectedBarber?: string };
+  Booking: BookingParams;
   Catalog: undefined;
   Lookbook: undefined;
 };
 
 export type CustomerTabParamList = {
   CustomerAppointments: undefined;
-  NewBooking: { preselectedService?: string; preselectedBarber?: string } | undefined;
+  NewBooking: BookingParams | undefined;
   CustomerCatalog: undefined;
 };
 
