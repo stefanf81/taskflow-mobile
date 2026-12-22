@@ -1,9 +1,10 @@
 import React from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, CommonActions } from '@react-navigation/native';
 import { ErrorMessage } from '../../components/common/ErrorMessage';
-import { colors } from '../../theme/colors';
+import { colors, semantic, withAlpha } from '../../theme/colors';
 import { ReceiptModal } from './ReceiptModal';
 import { BookingHeader } from './BookingHeader';
 import { ServiceStep } from './ServiceStep';
@@ -41,6 +42,21 @@ export const BookingScreen: React.FC = () => {
         <BookingHeader step={wizard.step} />
 
         <ErrorMessage message={wizard.error || ''} />
+        {wizard.successMessage && (
+          <View style={styles.successBanner}>
+            <Ionicons name="checkmark-circle-outline" size={18} color={colors.status.approved} />
+            <Text style={styles.successText} accessibilityLiveRegion="polite">
+              {wizard.successMessage}
+            </Text>
+            <TouchableOpacity
+              onPress={wizard.dismissSuccess}
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss"
+            >
+              <Text style={styles.dismissBtn}>×</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {wizard.step === 1 && (
           <ServiceStep
@@ -122,5 +138,28 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 16,
+  },
+  successBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: withAlpha(semantic.success, 0.12),
+    borderWidth: 1,
+    borderColor: withAlpha(semantic.success, 0.3),
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 12,
+  },
+  successText: {
+    color: colors.status.approved,
+    fontSize: 12,
+    flex: 1,
+    marginLeft: 6,
+    fontWeight: '500',
+  },
+  dismissBtn: {
+    color: colors.status.approved,
+    fontSize: 18,
+    fontWeight: '700',
+    marginLeft: 8,
   },
 });

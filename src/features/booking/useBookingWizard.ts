@@ -29,6 +29,7 @@ import {
   toLocalDateString,
 } from '../../utils/time-utils';
 import { getApiErrorMessage, getHttpStatus } from '../../utils/errors';
+import { useFlashMessage } from '../../components/common/useFlashMessage';
 import { useNow } from '../../core/shop/useNow';
 import { useShopInfo } from '../../core/shop/useShopInfo';
 import { AttemptKey, resolveAttemptKey } from './idempotency';
@@ -198,6 +199,7 @@ export function useBookingWizard() {
   }, [sessionContact]);
 
   const [error, setError] = useState<string | null>(null);
+  const { successMessage, showSuccess, dismissSuccess } = useFlashMessage();
   const [receipt, setReceipt] = useState<BookingReceipt | null>(null);
 
   // Stable Idempotency-Key for the current booking attempt: retained across a
@@ -290,6 +292,7 @@ export function useBookingWizard() {
     setSelectedCategory(ALL_CATEGORIES);
     setPendingStyle(null);
     setError(null);
+    dismissSuccess();
   };
 
   // The tab stays mounted while another tab/screen is shown, so leaving the
@@ -333,22 +336,28 @@ export function useBookingWizard() {
     // on new params, not on every catalog refresh.
   }, [params]);
 
-  // Apply a lookbook pick once the catalog has answered (web `selectLookbookStyle`). A style whose
-  // service is gone says so and offers its category, instead of booking whatever is listed first.
-  const catalogAnswered = services.length > 0 || (!catalogLoading && !catalogError);
-  useEffect(() => {
-    if (!pendingStyle || !catalogAnswered) return;
+  // Apply a lookbook pick once the catalog has answered (web `selectLookbookStyle`): the treatment
+  // is chosen, so go on to the stylist. A style whose service is gone says so and offers its
+  // category, instead of booking whatever is listed first.
+  const applyLookbookStyle = useEffectEvent((style: LookbookStyle) => {
     setPendingStyle(null);
-    const service = findLookbookService(services, pendingStyle);
-    if (service) {
-      setSelectedService(service.name);
+    const service = findLookbookService(services, style);
+    if (!service) {
+      setSelectedCategory(categoryKey(style.category));
+      setError(
+        `${style.serviceName} is not available right now. Please choose a service from the list.`,
+      );
       return;
     }
-    setSelectedCategory(categoryKey(pendingStyle.category));
-    setError(
-      `${pendingStyle.serviceName} is not available right now. Please choose a service from the list.`,
-    );
-  }, [pendingStyle, catalogAnswered, services]);
+    setSelectedService(service.name);
+    setSelectedCategory(categoryKey(service.category));
+    setStep(2);
+    showSuccess(`Lookbook Style selected: ${service.name}! Choose your stylist next.`);
+  });
+  const catalogAnswered = services.length > 0 || (!catalogLoading && !catalogError);
+  useEffect(() => {
+    if (pendingStyle && catalogAnswered) applyLookbookStyle(pendingStyle);
+  }, [pendingStyle, catalogAnswered]);
 
   const getStepError = (): string | null => {
     if (step === 1) return selectedServiceObj ? null : 'Please select a treatment.';
@@ -435,6 +444,8 @@ export function useBookingWizard() {
   return {
     step,
     error,
+    successMessage,
+    dismissSuccess,
     goToNextStep,
     goToPreviousStep,
 
