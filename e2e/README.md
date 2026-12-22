@@ -123,7 +123,7 @@ is healthy; a later host probe passing can help distinguish a transient/device-s
 
 ## 🧪 Test Suite Scope (`e2e/booking.e2e.test.ts`)
 
-The E2E suite validates critical guest user journeys end-to-end. Each flow launches the app once
+The E2E suite validates critical guest and admin journeys end-to-end. Each flow launches the app once
 and its tests run in order, each continuing on the screen the previous one left (a cold launch per
 test cost 6-40 s on hosted macOS runners, and every wizard test walked the earlier steps again).
 When a step fails, the rest of its flow fails immediately with `Not run: the earlier step "…" did
@@ -135,12 +135,30 @@ not pass`; the first failure is the one to read.
 - **Step 1 (Treatment Selection):** Scrolls down `booking-scroll-view`, taps `Continue to Stylist`, and asserts `'SELECT BARBER'`.
 - **Step 2 (Stylist Selection):** Scrolls down, taps `Continue` (No Preference), and asserts `'SELECT OPERATING DAY'`.
 - **Step 3 (Date/Time Slot Selection):** Picks the second displayed operating day (`booking-day-<yyyy-mm-dd>`) and its first `booking-slot-available-<HH:mm>`, taps `Continue`, and asserts `'4. Contact Details & Summary'`.
-- **Guest Booking Submission:** Fills `customer-name-input`, `customer-email-input` (a unique address per run) and `customer-phone-input` using `replaceText()`, taps `Confirm & Request Booking`, waits for `'Booking Confirmation'`, then cancels the booking through `PUT /api/v1/appointments/public/cancel/{publicId}` with the code from `receipt-booking-code`, so repeated runs do not use up slots.
+- **Guest Booking Submission:** Fills `customer-name-input`, `customer-email-input` (a unique address per run) and `customer-phone-input` using `replaceText()`, taps `Confirm & Request Booking`, waits for `'Booking Confirmation'`, and reads the code from `receipt-booking-code` so the booking can be released.
 
-### 2. Guest Login Flow
+### 2. Lookbook Flow
+- **Book This Look:** Taps the Modern Skin Fade card (`lookbook-book-2`) on Home and asserts the wizard opens on `'SELECT BARBER'`. The "Lookbook Style selected" banner is not asserted: it leaves after 4.5 s, less than one idle wait on a loaded iOS runner.
+- **Going Back:** Taps `Back` and asserts the service (`booking-service-2`) is listed under its own category, with no other category's service and no `Selected: …` line.
+
+### 3. Guest Reschedule Flow
+- **Proof and Picker:** Books through the API on the next open day, opens `Manage Booking`, enters the code and email (`reschedule-reference-input`, `reschedule-email-input`) and picks the day (`reschedule-day-<yyyy-mm-dd>`).
+- **Refused Move:** Picks a slot (`reschedule-slot-<HH:mm>`), takes it for another customer through the API, saves, and asserts the server's reason and that the slot is no longer offered.
+- **Move:** Saves a free slot and checks through the API that the server has the booking there.
+
+### 4. Guest Login Flow
 - **Navigation:** Scrolls `home-scroll-view` back to the top (see gotcha 5), taps `Sign In / Register` once it is fully visible and asserts `'Sign In to TaskFlow'` form header.
 - **Validation:** Taps `login-submit-btn` with empty fields and asserts validation prevents screen transition.
 - **Form Completion:** Enters credentials in `login-email-input` and `login-password-input` via `replaceText()`, submits form via `login-submit-btn`.
+
+### 5. Admin Calendar Flow
+Runs last and relies on the flow before it, which leaves the app signed in as the admin. It launches the app again because iOS offers to save the password seconds after a sign-in, and that system sheet covers the whole app (`View is not hittable`).
+- **Saved Session:** Asserts the admin dashboard opens without a sign-in.
+- **Calendar:** Books through the API on the next open day, opens `tab-admin-calendar`, moves to that day and asserts the booking (`calendar-booking-<id>`).
+- **Opened Booking:** Opens it, leaves the day and comes back, and asserts it is closed (`calendar-approve` is gone).
+- **Approval:** Approves it from the calendar and checks through the API that the server has it as `APPROVED`.
+
+Every booking a flow made is cancelled through the API after that flow, also when a step failed, so repeated runs do not use up slots.
 
 ---
 

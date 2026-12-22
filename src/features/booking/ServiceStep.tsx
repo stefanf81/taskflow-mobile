@@ -106,6 +106,7 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
         return (
           <TouchableOpacity
             key={svc.id}
+            testID={`booking-service-${svc.id}`}
             style={[wizardStyles.optionCard, isSel && wizardStyles.optionSelected]}
             onPress={() => onSelectService(svc.name)}
             accessibilityRole="button"
