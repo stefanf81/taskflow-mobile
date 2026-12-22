@@ -24,12 +24,13 @@ const RELAUNCH_TIMEOUT_MS = 240_000;
 // into Detox's own wait for the app to go idle (animations, timers, in-flight network requests)
 // before each action, which has no limit of its own: only Jest's testTimeout caps it. Measured with
 // the [e2e-wait] lines (run 43440581632, load up to 543): booking screen 6.9 s (the budget had been
-// 10 s), receipt 0.2 s, release 0.6 s (8.97 s once), admin dashboard 8.1 s, while whole steps took
+// 10 s), receipt 0.2 s, admin dashboard 8.1 s, while whole steps took
 // up to 45 s there and 77 s in other runs. A screen that never appears still fails.
 const BOOKING_SCREEN_MS = 30_000;
 const RECEIPT_MS = 45_000;
-const RELEASE_BOOKING_MS = 30_000;
-const BACKEND_REQUEST_MS = RELEASE_BOOKING_MS;
+// The test's own requests. The backend shares the runner with the simulator: a cancellation took
+// 71 s there at load 620 while the machine was swapping (run 51124904625).
+const BACKEND_REQUEST_MS = 90_000;
 const ADMIN_DASHBOARD_MS = 90_000;
 // Not measured yet: a screen or list that needs one or two backend answers, as the ones above.
 const BACKEND_UI_MS = 45_000;
@@ -93,8 +94,21 @@ const freeSlots = async (bookingDate: string): Promise<string[]> => {
   return SLOTS.filter((slot) => !busy.includes(slot));
 };
 
-// Released after the run, also when a step failed, so repeated runs do not consume slots.
-const bookings: Booking[] = [];
+// Released after each flow, also when a step failed, so repeated runs do not consume slots. Not a
+// step: a slow or failed release says nothing about the app, and the next flow tries it again.
+const bookings: Pick<Booking, 'publicId' | 'customerEmail'>[] = [];
+
+const releaseBookings = async () => {
+  for (const booking of bookings.splice(0)) {
+    const { publicId, customerEmail: email } = booking;
+    await api('PUT', `/appointments/public/cancel/${encodeURIComponent(publicId)}`, { email }).catch(
+      (error) => {
+        console.warn(`[e2e] booking not released: ${error}`);
+        bookings.push(booking);
+      },
+    );
+  }
+};
 
 const book = async (customerName: string, bookingDate: string, bookingTime: string) => {
   const booking: Booking = await api('POST', '/appointments', {
@@ -109,14 +123,6 @@ const book = async (customerName: string, bookingDate: string, bookingTime: stri
   bookings.push(booking);
   return booking;
 };
-
-afterAll(async () => {
-  for (const { publicId, customerEmail } of bookings.splice(0)) {
-    await api('PUT', `/appointments/public/cancel/${publicId}`, { email: customerEmail }).catch(
-      (error) => console.warn(`[e2e] booking not released: ${error}`),
-    );
-  }
-});
 
 /** The booking as the server has it now. */
 const savedBooking = async ({ id }: Booking): Promise<Booking> => {
@@ -143,6 +149,7 @@ const flow = (name: string, defineSteps: (step: Step) => void) =>
   describe(name, () => {
     let unfinished: string | undefined;
     beforeAll(relaunch, RELAUNCH_TIMEOUT_MS);
+    afterAll(releaseBookings, RELAUNCH_TIMEOUT_MS);
     defineSteps((title, fn) =>
       it(title, async () => {
         if (unfinished) throw new Error(`Not run: the earlier step "${unfinished}" did not pass`);
@@ -272,13 +279,11 @@ flow('Guest Booking Flow', (step) => {
         .withTimeout(RECEIPT_MS),
     );
 
-    // Release only this test's booking so isolated and repeated runs do not consume slots.
     const attributes = await element(by.id('receipt-booking-code')).getAttributes();
     const publicId = 'text' in attributes ? attributes.text
       : 'label' in attributes ? attributes.label : undefined;
     if (typeof publicId !== 'string' || !publicId) throw new Error('Receipt has no booking code');
-    // This PUT once took 8.97 s inside the CPU-starved backend (run 43413301687).
-    await api('PUT', `/appointments/public/cancel/${encodeURIComponent(publicId)}`, { email });
+    bookings.push({ publicId, customerEmail: email });
   });
 });
 
@@ -383,8 +388,8 @@ flow('Guest Reschedule Flow', (step) => {
   });
 });
 
-// Last: it leaves the app signed in as the admin.
-flow('Sign-in and Admin Calendar Flow', (step) => {
+// The last two flows: this one leaves the app signed in as the admin, across launches.
+flow('Guest Login Flow', (step) => {
   step('navigates to login via Sign In / Register', async () => {
     await openSignIn();
     await expect(element(by.text('Sign In to TaskFlow'))).toBeVisible();
@@ -415,11 +420,28 @@ flow('Sign-in and Admin Calendar Flow', (step) => {
     );
     await expect(element(by.text('Sign In to TaskFlow'))).not.toBeVisible();
   });
+});
 
-  // Continues in the admin session above: another launch and sign-in cost over a minute on iOS.
+// Its own launch, in the session the login flow saved: iOS offers to save the password seconds
+// after a sign-in, and that system sheet covers the whole app (run 51124904625).
+flow('Admin Calendar Flow', (step) => {
   let booking: Booking;
   // By id: the dashboard tab stays mounted and lists the same names and Approve buttons.
   const row = () => by.id(`calendar-booking-${booking.id}`);
+
+  // Other flows' bookings may share the day.
+  const showRow = async () => {
+    await waitFor(element(row())).toExist().withTimeout(BACKEND_UI_MS);
+    await scrollIntoView(row(), 'calendar-list', 75);
+  };
+
+  step('starts signed in with the saved session', async () => {
+    await timed('restored dashboard', ADMIN_DASHBOARD_MS, () =>
+      waitFor(element(by.label('Logout')))
+        .toBeVisible()
+        .withTimeout(ADMIN_DASHBOARD_MS),
+    );
+  });
 
   step('shows a booking in the calendar on its day', async () => {
     const day = nextOpenDay();
@@ -429,25 +451,19 @@ flow('Sign-in and Admin Calendar Flow', (step) => {
     const today = new Date().toISOString().slice(0, 10);
     const daysAhead = (Date.parse(day) - Date.parse(today)) / 86_400_000;
     for (let i = 0; i < daysAhead; i++) await element(by.label('Next day')).tap();
-    await timed('calendar booking', BACKEND_UI_MS, () =>
-      waitFor(element(row()))
-        .toBeVisible()
-        .withTimeout(BACKEND_UI_MS),
-    );
+    await timed('calendar booking', BACKEND_UI_MS, showRow);
   });
 
   step('closes an opened booking when the calendar leaves its day', async () => {
     await element(row()).tap();
-    await expect(element(by.id('calendar-approve'))).toBeVisible();
+    await scrollIntoView(by.id('calendar-approve'), 'calendar-list');
 
     await element(by.label('Next day')).tap();
     await waitFor(element(row()))
       .not.toExist()
       .withTimeout(BACKEND_UI_MS);
     await element(by.label('Previous day')).tap();
-    await waitFor(element(row()))
-      .toBeVisible()
-      .withTimeout(BACKEND_UI_MS);
+    await showRow();
     await expect(element(by.id('calendar-approve'))).not.toExist();
   });
 
@@ -461,7 +477,7 @@ flow('Sign-in and Admin Calendar Flow', (step) => {
         .not.toExist()
         .withTimeout(BACKEND_UI_MS),
     );
-    await expect(element(row())).toBeVisible();
+    await expect(element(row())).toExist();
     const { status } = await savedBooking(booking);
     if (status !== 'APPROVED') throw new Error(`The server has the booking as ${status}`);
   });
