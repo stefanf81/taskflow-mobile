@@ -156,8 +156,11 @@ const flow = (name: string, defineSteps: (step: Step) => void) =>
 // Detox never scrolls by itself, and iOS does not resize the window for the keyboard: the field
 // or button below the focused input sits behind it until the scroll view is moved. iOS also
 // requires 100% visibility before replaceText/tap.
-const scrollIntoView = (matcher: ReturnType<typeof by.id>, scrollViewId: string) =>
-  waitFor(element(matcher)).toBeVisible(100).whileElement(by.id(scrollViewId)).scroll(150, 'down');
+const scrollIntoView = (matcher: ReturnType<typeof by.id>, scrollViewId: string, percent = 100) =>
+  waitFor(element(matcher))
+    .toBeVisible(percent)
+    .whileElement(by.id(scrollViewId))
+    .scroll(150, 'down');
 
 // Detox regex matchers must match the WHOLE id on both platforms (Kotlin Regex.matches, and a
 // full-range NSRegularExpression match on iOS): a prefix such as /^booking-day-/ matches nothing.
@@ -334,7 +337,8 @@ flow('Guest Reschedule Flow', (step) => {
     await scrollIntoView(by.text('Choose a new time'), 'modal-scroll-view');
     await element(by.text('Choose a new time')).tap();
 
-    await scrollIntoView(by.id(`reschedule-day-${day}`), 'modal-scroll-view');
+    // Android clips the chips of a horizontal row by a pixel (98% visible), so never 100%.
+    await scrollIntoView(by.id(`reschedule-day-${day}`), 'modal-scroll-view', 75);
     await element(by.id(`reschedule-day-${day}`)).tap();
     await timed('reschedule slots', BACKEND_UI_MS, () =>
       waitFor(element(by.id(`reschedule-slot-${taken}`)))
