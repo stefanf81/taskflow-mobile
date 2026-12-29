@@ -96,9 +96,14 @@ export interface BarberTimeOffResponse {
   startDate: string;
 }
 
+export interface BookingEmailResendRequest {
+  email: string;
+}
+
 export interface CalendarAppointmentResponse {
   barberName: string;
   bookingDate: string;
+  bookingEndTime: string;
   bookingTime: string;
   customerEmail: string;
   customerName: string;
@@ -237,6 +242,7 @@ export interface RetailProductRequest {
   price: number;
   sizeLabel?: string;
   sortOrder: number;
+  version?: number;
 }
 
 export interface RetailProductResponse {
@@ -245,6 +251,7 @@ export interface RetailProductResponse {
   price: number;
   sizeLabel: string;
   sortOrder: number;
+  version?: number;
 }
 
 export interface ReviewRequest {
@@ -277,6 +284,7 @@ export interface ServiceItemRequest {
   durationMinutes: number;
   name: string;
   price: number;
+  version?: number;
 }
 
 export interface ServiceItemResponse {
@@ -286,6 +294,7 @@ export interface ServiceItemResponse {
   id: number;
   name: string;
   price: number;
+  version?: number;
 }
 
 export interface ShopInfoResponse {
